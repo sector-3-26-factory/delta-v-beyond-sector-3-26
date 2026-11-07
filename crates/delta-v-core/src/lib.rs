@@ -61,8 +61,8 @@ pub use debug::{
 };
 pub use diagnostics::{DiagnosticsConfig, DiagnosticsPlugin};
 pub use events::{
-    CameraSwitched, FireWeapon, NavigationListChanged, ProjectileHit, PropulsionSelected,
-    SpawnEntity, TargetSelected, TargetingModeChanged, WeaponSelected,
+    CameraSwitched, EntitySpawned, FireWeapon, NavigationListChanged, ProjectileHit,
+    PropulsionSelected, SpawnEntity, TargetSelected, TargetingModeChanged, WeaponSelected,
 };
 pub use flight_assist::{FlightAssist, FlightAssistConfig, FlightAssistState};
 pub use floating_origin::{FloatingOrigin, FloatingOriginConfig, OriginThreshold};
@@ -112,6 +112,8 @@ impl Plugin for CorePlugin {
         app.add_message::<TargetingModeChanged>();
         // Initialize message channel for navigation list change events.
         app.add_message::<NavigationListChanged>();
+        // Initialize message channel for entity spawned events.
+        app.add_message::<EntitySpawned>();
         // Initialize message channel for target selected events.
         app.add_message::<TargetSelected>();
         // Initialize message channel for weapon selected events.

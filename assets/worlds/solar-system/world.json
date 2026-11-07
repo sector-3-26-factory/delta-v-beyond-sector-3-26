@@ -8,11 +8,11 @@
       "player_controlled": true,
       "position": {
         "x": {
-          "value": 400000000000.0,
+          "value": 404000000000.0,
           "unit": "m"
         },
         "y": {
-          "value": 50000000.0,
+          "value": 100000000.0,
           "unit": "m"
         },
         "z": {

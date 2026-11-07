@@ -26,11 +26,10 @@
 //! and the asteroid belt plan (plans/asteroid-belt-plan.md Phase 7).
 
 use bevy::prelude::*;
-use delta_v_core::{EntityType, SpawnEntity, WorldEntityId};
+use delta_v_core::{EntitySpawned, EntityType, SpawnEntity, WorldEntityId};
 use delta_v_types::{AsteroidBeltTemplate, AsteroidFieldTemplate};
 
 use crate::OrbitalParentId;
-use crate::belt_field_generation::calculate_optimal_sector_size;
 use crate::celestial::OrbitalBody;
 
 // ---------------------------------------------------------------------------
@@ -59,8 +58,6 @@ pub struct AsteroidBelt {
     pub excluded_radii: Vec<crate::belt_field_generation::ExcludedRadius>,
     /// Random seed for deterministic generation.
     pub seed: u64,
-    /// Arc length of each sector in metres (calculated at spawn time).
-    pub sector_size: f32,
     /// Size distribution of asteroids in the belt.
     pub size_distribution: Vec<crate::belt_field_generation::SizeDistributionEntry>,
     /// Material density of asteroids in kg/m³.
@@ -109,6 +106,7 @@ pub struct AsteroidField {
 pub fn spawn_asteroid_belt(
     mut events: MessageReader<'_, '_, SpawnEntity>,
     mut commands: Commands<'_, '_>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
     _asset_server: Res<'_, AssetServer>,
 ) {
     for spawn in events.read() {
@@ -167,14 +165,6 @@ pub fn spawn_asteroid_belt(
                 })
                 .collect();
 
-        // Calculate optimal sector size for ~200 asteroids per sector
-        let sector_size = calculate_optimal_sector_size(
-            orbital_distance,
-            belt_params.radial_extent,
-            belt_params.thickness,
-            belt_params.mean_spacing,
-        );
-
         // Spawn the belt entity (the belt itself is a definition, not a physical body)
         let belt_entity = commands
             .spawn((
@@ -190,7 +180,6 @@ pub fn spawn_asteroid_belt(
                     mean_spacing: belt_params.mean_spacing,
                     excluded_radii,
                     seed: belt_params.seed,
-                    sector_size,
                     size_distribution,
                     density: belt_params.density,
                 },
@@ -214,6 +203,14 @@ pub fn spawn_asteroid_belt(
                 .insert(OrbitalParentId(orbital_parent));
         }
 
+        // Emit EntitySpawned notification for listeners (e.g., navigation list)
+        spawn_events.write(EntitySpawned {
+            id: entity_id.clone(),
+            entity_type: "asteroid_belt".to_string(),
+            world_entity_id: entity_id.clone(),
+            entity: belt_entity,
+        });
+
         tracing::info!(
             "spawned asteroid belt: {entity_id} (meshes={}, density={:.3e} kg/m³)",
             belt_template.meshes.len(),
@@ -234,6 +231,7 @@ pub fn spawn_asteroid_belt(
 pub fn spawn_asteroid_field(
     mut events: MessageReader<'_, '_, SpawnEntity>,
     mut commands: Commands<'_, '_>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
     _asset_server: Res<'_, AssetServer>,
 ) {
     for spawn in events.read() {
@@ -313,6 +311,14 @@ pub fn spawn_asteroid_field(
                 .entity(field_entity)
                 .insert(OrbitalParentId(parent));
         }
+
+        // Emit EntitySpawned notification for listeners (e.g., navigation list)
+        spawn_events.write(EntitySpawned {
+            id: entity_id.clone(),
+            entity_type: "asteroid_field".to_string(),
+            world_entity_id: entity_id.clone(),
+            entity: field_entity,
+        });
 
         tracing::info!(
             "spawned asteroid field: {entity_id} (meshes={}, density={:.3e} kg/m³)",

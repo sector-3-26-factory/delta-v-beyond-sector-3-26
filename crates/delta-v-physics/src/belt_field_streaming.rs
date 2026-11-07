@@ -29,44 +29,48 @@
 
 use bevy::prelude::*;
 use delta_v_core::{
-    AppState, EntityType, FloatingOrigin, NavigationListChanged, PlayerShipEntity, SpawnEntity,
+    AppState, EntitySpawned, EntityType, FloatingOrigin, NavigationListChanged, PlayerShipEntity,
     Targetable, WorldEntityId,
 };
 use delta_v_types::PlayerSettings;
 use delta_v_types::collision::layers::ASTEROID;
-use delta_v_types::{
-    AsteroidTemplate, CollisionShapeData, CollisionShapeType, EntityTemplate, LoadedTemplate,
-};
+use delta_v_types::{CollisionShapeData, CollisionShapeType};
 use std::hash::{Hash, Hasher};
 use tracing::instrument;
 
 use crate::belt_field_generation::{
-    AsteroidDeltaStore, BeltSectorParams, FieldParams, GeneratedAsteroid, SizeDistributionEntry,
-    StableBodyId, generate_belt_sector, generate_field, propagate_displaced_asteroid,
+    AsteroidDeltaStore, CellParams, CellType, GeneratedAsteroid, SizeDistributionEntry,
+    StableBodyId, cell_index, compute_cell_size, generate_cell, propagate_displaced_asteroid,
     separate_overlaps,
 };
 use crate::belt_field_spawn::{AsteroidBelt, AsteroidField};
 use crate::celestial::{LazyLoadMesh, OrbitalBody};
 use crate::constants::{COLLISION_RELEVANCE_PX, STREAMING_DISTANCE_M};
-use crate::{CollisionLayersComponent, CollisionShape, Navigable, OrbitalParentId, RigidBody};
+use crate::{CollisionLayersComponent, CollisionShape, Navigable, RigidBody};
 
-/// Component marking a belt sector that has been generated.
-#[derive(Component, Clone, Debug)]
-pub struct BeltSector {
-    /// Unique identifier for the belt.
-    pub belt_id: String,
-    /// Sector index along the belt's orbital ring.
-    pub sector_index: i64,
-    /// Generated asteroids in this sector.
-    pub generated_asteroids: Vec<GeneratedAsteroid>,
-}
+/// Target number of asteroids per cell for cell-based streaming.
+///
+/// This is a single constant used for both fields and belts. Cell size is
+/// derived from this and the mean spacing so that each cell contains
+/// approximately this many asteroids.
+pub const TARGET_ASTEROIDS_PER_CELL: u64 = 10;
 
-/// Component marking a field that has been generated.
+/// Component marking a cell that has been generated.
+///
+/// Replaces `BeltSector` and `GeneratedField` with a unified cell-based
+/// streaming system. A cell is a cubic region of space that moves with
+/// the player through the asteroid field/belt.
 #[derive(Component, Clone, Debug)]
-pub struct GeneratedField {
-    /// Unique identifier for the field.
-    pub field_id: String,
-    /// Generated asteroids in this field.
+pub struct Cell {
+    /// Unique identifier for the parent belt or field.
+    pub parent_id: String,
+    /// Cell type: Belt or Field.
+    pub cell_type: CellType,
+    /// Cell index in the 3D grid (x, y, z).
+    pub cell_index: (i64, i64, i64),
+    /// Cell size in metres.
+    pub cell_size: f32,
+    /// Generated asteroids in this cell.
     pub generated_asteroids: Vec<GeneratedAsteroid>,
 }
 
@@ -84,84 +88,80 @@ pub struct ParentEntityId(pub String);
 #[derive(Component, Clone, Debug)]
 pub struct ParentEntityType(pub String);
 
-/// Resource tracking which sectors/fields are currently loaded.
+/// Resource tracking which cells are currently loaded.
 // allow-default: Bevy Resource trait bound requires Default for init_resource
 #[derive(Debug, Default, Resource)]
-pub struct LoadedSectors {
-    /// Currently loaded belt sectors as (`belt_id`, `sector_index`) pairs.
-    pub belt_sectors: Vec<(String, i64)>,
-    /// Currently loaded field IDs.
-    pub fields: Vec<String>,
+pub struct LoadedCells {
+    /// Currently loaded cells as (`parent_id`, `cell_type`, `cell_index`) triples.
+    pub cells: Vec<(String, CellType, (i64, i64, i64))>,
 }
 
-/// System that determines which belt sectors should be loaded based on player position.
+/// System that determines which cells should be loaded based on player position.
 ///
 /// Runs in `FixedUpdate` during `AppState::InGame` per ADR-0017.
-///
-/// # Panics
-///
-/// Panics if a belt entity is missing the `OrbitalParentId` component.
-/// This is a world authoring error and should never happen in a valid world.
 #[instrument(target = "delta_v_physics", skip_all)]
 #[allow(
     clippy::needless_pass_by_value,
     clippy::type_complexity,
     clippy::too_many_arguments,
-    clippy::too_many_lines
+    clippy::too_many_lines,
+    clippy::cast_precision_loss
 )]
-pub fn belt_sector_streaming_system(
+pub fn cell_streaming_system(
     mut commands: Commands<'_, '_>,
-    mut loaded_sectors: ResMut<'_, LoadedSectors>,
+    mut loaded_cells: ResMut<'_, LoadedCells>,
     delta_store: ResMut<'_, AsteroidDeltaStore>,
     time: Res<'_, Time<Fixed>>,
     player_settings: Res<'_, PlayerSettings>,
     player_ship: Res<'_, PlayerShipEntity>,
     player_query: Query<'_, '_, &GlobalTransform>,
     belt_query: Query<'_, '_, (Entity, &AsteroidBelt, &GlobalTransform, &OrbitalBody)>,
-    existing_sectors: Query<'_, '_, (Entity, &BeltSector)>,
+    field_query: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &AsteroidField,
+            &GlobalTransform,
+            Option<&OrbitalBody>,
+        ),
+    >,
+    existing_cells: Query<'_, '_, (Entity, &Cell)>,
     asset_server: Res<'_, AssetServer>,
-    _orbital_parent_query: Query<'_, '_, &OrbitalParentId>,
     floating_origin: Res<'_, FloatingOrigin>,
-    // Need to query parent transforms for orbital bodies
     parent_query: Query<'_, '_, &GlobalTransform>,
-    // Need to get WorldEntityId of orbital parent
-    world_entity_query: Query<'_, '_, &WorldEntityId>,
     mut nav_list_events: MessageWriter<'_, NavigationListChanged>,
-    mut spawn_events: MessageWriter<'_, SpawnEntity>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
 ) {
     let Ok(player_transform) = player_query.get(player_ship.0) else {
-        tracing::warn!("[belt_streaming] player query failed");
+        tracing::warn!("[cell_streaming] player query failed");
         return;
     };
-    let player_pos = player_transform.translation();
+    let player_local_pos = player_transform.translation();
+    let player_abs_pos = floating_origin.to_absolute(player_local_pos);
     let simulation_time = time.elapsed_secs();
     let detail_level = player_settings.detail_level;
     tracing::debug!(
-        "[belt_streaming] tick player_pos={:?} belts_found={}",
-        player_pos,
-        belt_query.iter().count()
+        "[cell_streaming] tick player_pos={:?} belts_found={} fields_found={}",
+        player_local_pos,
+        belt_query.iter().count(),
+        field_query.iter().count()
     );
 
-    // Determine which sectors should be loaded
-    let mut should_load: Vec<(String, i64)> = Vec::new();
+    // Determine which cells should be loaded
+    let mut should_load: Vec<(String, CellType, (i64, i64, i64))> = Vec::new();
 
-    let player_local_pos = player_pos;
-    let player_abs_pos = floating_origin.to_absolute(player_local_pos);
-
+    // Process belts
     for (_belt_entity, belt, _belt_transform, orbital_body) in &belt_query {
         // Get the orbital parent's absolute position
         let Ok(parent_transform) = parent_query.get(orbital_body.orbital_parent) else {
             tracing::warn!(
-                "[belt_streaming] Orbital parent not found for belt {:?} (parent_entity={:?})",
+                "[cell_streaming] Orbital parent not found for belt {:?} (parent_entity={:?})",
                 belt.id,
                 orbital_body.orbital_parent
             );
             continue;
         };
-        // Convert parent's local position to absolute using the floating origin,
-        // same as the player's position. Without this, after a recenter the
-        // parent's local transform has shifted but the offset hasn't been
-        // applied, producing a wrong relative distance.
         let parent_abs_pos = floating_origin.to_absolute(parent_transform.translation());
         let player_rel_parent = player_abs_pos - parent_abs_pos;
         let player_dist = player_rel_parent.length();
@@ -190,7 +190,7 @@ pub fn belt_sector_streaming_system(
 
         let distance_to_belt = radial_distance.hypot(vertical_distance);
         tracing::info!(
-            "[belt_streaming] belt={} player_dist={:.3e} belt_inner={:.3e} belt_outer={:.3e} distance_to_belt={:.3e} STREAMING={:.3e} within={}",
+            "[cell_streaming] belt={} player_dist={:.3e} belt_inner={:.3e} belt_outer={:.3e} distance_to_belt={:.3e} STREAMING={:.3e} within={}",
             belt.id,
             player_dist,
             belt_inner_radius,
@@ -200,58 +200,90 @@ pub fn belt_sector_streaming_system(
             distance_to_belt <= STREAMING_DISTANCE_M
         );
 
-        // Check if player is within streaming distance of the belt volume
         if distance_to_belt <= STREAMING_DISTANCE_M {
-            // Load 3 sectors: index-1, index, index+1 (with wrap-around)
-            let circumference = 2.0 * std::f32::consts::PI * orbital_body.orbital_distance;
-            #[allow(clippy::cast_possible_truncation)]
-            let num_sectors = (circumference / belt.sector_size).ceil() as i64;
+            // Compute cell size for this belt
+            let cell_size = compute_cell_size(belt.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
 
-            // Find nearest sector index using player's position relative to parent
-            let sector_index = find_nearest_sector_index(
-                &belt.id,
-                orbital_body.orbital_distance,
-                belt.sector_size,
-                player_rel_parent,
-            );
+            // Find the cell index for the player's position relative to the belt center
+            let belt_center = parent_abs_pos; // Belt center is at the orbital parent position
+            let player_cell = cell_index(player_abs_pos, belt_center, cell_size);
 
-            for offset in [-1, 0, 1] {
-                let neighbor_index = (sector_index + offset + num_sectors) % num_sectors;
-                should_load.push((belt.id.clone(), neighbor_index));
+            // Load 3x3x3 cells around player's cell
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let cell_index =
+                            (player_cell.0 + dx, player_cell.1 + dy, player_cell.2 + dz);
+                        should_load.push((belt.id.clone(), CellType::Belt, cell_index));
+                    }
+                }
             }
         }
     }
-    tracing::info!("[belt_streaming] should_load={:?}", should_load);
 
-    // Despawn sectors that are no longer needed
+    // Process fields
+    for (_field_entity, field, field_transform, _orbital_body) in &field_query {
+        let field_pos = field_transform.translation();
+        let distance = player_local_pos.distance(field_pos);
+        tracing::info!(
+            "[cell_streaming] field={} field_pos={:?} player_pos={:?} distance={:.3e} STREAMING={:.3e} within={}",
+            field.id,
+            field_pos,
+            player_local_pos,
+            distance,
+            STREAMING_DISTANCE_M,
+            distance <= STREAMING_DISTANCE_M
+        );
+        if distance <= STREAMING_DISTANCE_M {
+            // Compute cell size for this field
+            let cell_size = compute_cell_size(field.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
+
+            // Find the cell index for the player's position relative to the field center
+            let field_center = field_pos;
+            let player_cell = cell_index(player_local_pos, field_center, cell_size);
+
+            // Load 3x3x3 cells around player's cell
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let cell_index =
+                            (player_cell.0 + dx, player_cell.1 + dy, player_cell.2 + dz);
+                        should_load.push((field.id.clone(), CellType::Field, cell_index));
+                    }
+                }
+            }
+        }
+    }
+    tracing::info!("[cell_streaming] should_load={:?}", should_load);
+
+    // Despawn cells that are no longer needed
     let mut to_despawn: Vec<Entity> = Vec::new();
-    for (entity, sector) in &existing_sectors {
-        let still_needed = should_load
-            .iter()
-            .any(|(id, idx)| id == &sector.belt_id && *idx == sector.sector_index);
+    for (entity, cell) in &existing_cells {
+        let still_needed = should_load.iter().any(|(id, cell_type, idx)| {
+            id == &cell.parent_id && *cell_type == cell.cell_type && *idx == cell.cell_index
+        });
         if !still_needed {
             to_despawn.push(entity);
-            // Remove from loaded sectors tracking
-            loaded_sectors
-                .belt_sectors
-                .retain(|(id, idx)| id != &sector.belt_id || *idx != sector.sector_index);
+            loaded_cells.cells.retain(|(id, ct, idx)| {
+                id != &cell.parent_id || *ct != cell.cell_type || *idx != cell.cell_index
+            });
         }
     }
     for entity in to_despawn {
         commands.entity(entity).despawn();
     }
 
-    // Spawn new sectors that are needed
-    for (_belt_entity, belt, belt_transform, orbital_body) in &belt_query {
-        for (belt_id, sector_index) in &should_load {
-            if belt_id != &belt.id {
+    // Spawn new cells that are needed
+    for (_belt_entity, belt, _belt_transform, orbital_body) in &belt_query {
+        for (belt_id, cell_type, cell_index) in &should_load {
+            if belt_id != &belt.id || *cell_type != CellType::Belt {
                 continue;
             }
 
             // Check if already loaded
-            let already_loaded = existing_sectors
-                .iter()
-                .any(|(_, s)| s.belt_id == *belt_id && s.sector_index == *sector_index);
+            let already_loaded = existing_cells.iter().any(|(_, c)| {
+                c.parent_id == *belt_id && c.cell_type == *cell_type && c.cell_index == *cell_index
+            });
             if already_loaded {
                 continue;
             }
@@ -259,51 +291,47 @@ pub fn belt_sector_streaming_system(
             // Get the orbital parent's absolute position
             let Ok(parent_transform) = parent_query.get(orbital_body.orbital_parent) else {
                 tracing::warn!(
-                    "[belt_streaming] Orbital parent not found for belt {:?} (parent_entity={:?})",
+                    "[cell_streaming] Orbital parent not found for belt {:?} (parent_entity={:?})",
                     belt.id,
                     orbital_body.orbital_parent
                 );
                 continue;
             };
-            // Convert parent's local position to absolute using the floating origin,
-            // same as the player's position. Without this, after a recenter the
-            // parent's local transform has shifted but the offset hasn't been
-            // applied, producing a wrong relative distance.
             let parent_abs_pos = floating_origin.to_absolute(parent_transform.translation());
 
-            // Generate the sector
-            // The OrbitalBody component already has the resolved orbital_parent entity.
-            // We need to get the WorldEntityId of that parent entity.
-            // INVARIANT: All orbital parent entities must have a WorldEntityId component
-            // because they are spawned with it during world load.
-            let orbital_parent_entity = orbital_body.orbital_parent;
-            let orbital_parent = world_entity_query.get(orbital_parent_entity).map_or_else(
-                |_| {
-                    unreachable!(
-                        "INVARIANT: Orbital parent entity must have WorldEntityId component"
+            // Compute cell size and cell center
+            let cell_size = compute_cell_size(belt.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
+            let belt_center = parent_abs_pos;
+            let cell_center_local = floating_origin.to_local(
+                belt_center
+                    + Vec3::new(
+                        cell_index.0 as f32 * cell_size,
+                        cell_index.1 as f32 * cell_size,
+                        cell_index.2 as f32 * cell_size,
                     )
-                },
-                |id| id.0.clone(),
+                    + Vec3::splat(cell_size * 0.5),
             );
 
-            let params = build_belt_sector_params(
+            // Build cell params
+            let params = build_cell_params(
                 belt,
-                belt_transform,
                 orbital_body,
-                BeltSectorBuildContext {
-                    sector_index: *sector_index,
-                    simulation_time,
-                    detail_level,
-                    orbital_parent,
-                },
+                CellType::Belt,
+                *cell_index,
+                cell_size,
+                cell_center_local,
+                simulation_time,
+                detail_level,
             );
-            let mut asteroids = generate_belt_sector(&params);
+
+            // Generate asteroids for this cell
+            let mut asteroids = generate_cell(&params);
 
             // Apply delta store modifications
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             belt_id.hash(&mut hasher);
             let belt_hash = hasher.finish();
-            apply_deltas_to_sector(
+            apply_deltas_to_cell(
                 &mut asteroids,
                 &delta_store,
                 StableBodyId {
@@ -316,207 +344,117 @@ pub fn belt_sector_streaming_system(
             // Separate overlaps
             separate_overlaps(&mut asteroids);
 
-            // Calculate sector's absolute position (sector center in absolute coordinates)
-            let sector_world = sector_world_position(
-                &belt.id,
-                *sector_index,
-                orbital_body.orbital_distance,
-                belt.sector_size,
-            );
-            let sector_abs_pos = parent_abs_pos + sector_world;
-
-            // Spawn the sector entity at its absolute position
-            let sector_entity = commands
+            // Spawn the cell entity at its local position
+            let cell_entity = commands
                 .spawn((
-                    Name::new(format!("BeltSector: {belt_id} sector {sector_index}")),
-                    Transform::from_translation(sector_abs_pos),
-                    BeltSector {
-                        belt_id: belt_id.clone(),
-                        sector_index: *sector_index,
+                    Name::new(format!("Cell: {belt_id} cell {cell_index:?}")),
+                    Transform::from_translation(cell_center_local),
+                    Cell {
+                        parent_id: belt_id.clone(),
+                        cell_type: *cell_type,
+                        cell_index: *cell_index,
+                        cell_size,
                         generated_asteroids: asteroids.clone(),
                     },
                 ))
                 .id();
 
+            tracing::debug!(
+                "[cell_streaming] SPAWNED cell entity={:?} name=\"Cell: {belt_id} cell {cell_index:?}\" pos={:?}",
+                cell_entity,
+                cell_center_local
+            );
+
             // Spawn each asteroid as a child entity
             tracing::info!(
-                "[belt_streaming] SPAWNING sector={} belt={} asteroids={}",
-                sector_index,
+                "[cell_streaming] SPAWNING cell={:?} belt={} asteroids={}",
+                cell_index,
                 belt_id,
                 asteroids.len()
             );
             for asteroid in asteroids {
-                // Extract values needed for SpawnEntity event before moving asteroid
                 let stable_id = asteroid.stable_id;
-                let mesh_name = asteroid.mesh_name.clone();
-                let collision_shape = asteroid.collision_shape;
-                let bounding_box = asteroid.bounding_box;
-                let radius = asteroid.radius;
-                let mass = asteroid.mass;
                 let position = asteroid.position;
-                let rotation = asteroid.rotation;
 
-                spawn_generated_asteroid(
+                // Cell center is at cell_center_local in local coordinates.
+                // The relative position from cell entity to asteroid is asteroid.position - cell_center_local.
+                let relative_position = position - cell_center_local;
+
+                let entity_id = format!("asteroid_{stable_id}");
+                let asteroid_entity = spawn_generated_asteroid(
                     &mut commands,
                     &asset_server,
                     asteroid,
-                    sector_entity,
-                    sector_abs_pos,
+                    cell_entity,
+                    relative_position,
                     belt_id,
                     "asteroid_belt",
                 );
 
-                // Emit SpawnEntity event so navigation list rebuilds
-                let template_radius = match collision_shape.shape_type {
-                    CollisionShapeType::Sphere { radius } => radius,
-                    _ => 1.0,
-                };
-                let template = LoadedTemplate {
-                    template: EntityTemplate::Asteroid(AsteroidTemplate {
-                        entity_type: "asteroid".to_string(),
-                        collision_shape,
-                        bounding_box,
-                        is_gravity_source: false,
-                    }),
-                    template_path: format!("templates/{mesh_name}/asteroid.json"),
-                };
-                spawn_events.write(SpawnEntity {
-                    id: format!("asteroid_{stable_id}"),
-                    template,
-                    position: position - sector_abs_pos,
-                    rotation,
-                    scale: Vec3::splat(radius / template_radius),
-                    ai_task: None,
-                    mass: Some(mass),
-                    orbital_parameters: None,
-                    asteroid_belt_parameters: None,
-                    asteroid_field_parameters: None,
+                // Emit EntitySpawned notification for listeners (e.g., navigation list)
+                spawn_events.write(EntitySpawned {
+                    id: entity_id.clone(),
+                    entity_type: "asteroid".to_string(),
+                    world_entity_id: entity_id.clone(),
+                    entity: asteroid_entity,
                 });
             }
 
             // Track as loaded
-            loaded_sectors
-                .belt_sectors
-                .push((belt_id.clone(), *sector_index));
+            loaded_cells
+                .cells
+                .push((belt_id.clone(), *cell_type, *cell_index));
         }
     }
-    // Emit event so navigation list rebuilds with new asteroids
-    nav_list_events.write(NavigationListChanged);
-}
 
-/// System that determines which fields should be loaded based on player position.
-///
-/// Runs in `FixedUpdate` during `AppState::InGame` per ADR-0017.
-#[instrument(target = "delta_v_physics", skip_all)]
-#[allow(
-    clippy::needless_pass_by_value,
-    clippy::type_complexity,
-    clippy::too_many_arguments,
-    clippy::too_many_lines
-)]
-pub fn field_streaming_system(
-    mut commands: Commands<'_, '_>,
-    mut loaded_sectors: ResMut<'_, LoadedSectors>,
-    delta_store: ResMut<'_, AsteroidDeltaStore>,
-    time: Res<'_, Time<Fixed>>,
-    player_settings: Res<'_, PlayerSettings>,
-    player_ship: Res<'_, PlayerShipEntity>,
-    player_query: Query<'_, '_, &GlobalTransform>,
-    field_query: Query<
-        '_,
-        '_,
-        (
-            Entity,
-            &AsteroidField,
-            &GlobalTransform,
-            Option<&OrbitalBody>,
-        ),
-    >,
-    existing_fields: Query<'_, '_, (Entity, &GeneratedField)>,
-    asset_server: Res<'_, AssetServer>,
-    _floating_origin: Res<'_, FloatingOrigin>,
-    mut nav_list_events: MessageWriter<'_, NavigationListChanged>,
-    mut spawn_events: MessageWriter<'_, SpawnEntity>,
-) {
-    let Ok(player_transform) = player_query.get(player_ship.0) else {
-        tracing::warn!("[field_streaming] player query failed");
-        return;
-    };
-    let player_local_pos = player_transform.translation();
-    let simulation_time = time.elapsed_secs();
-    let detail_level = player_settings.detail_level;
-    tracing::debug!(
-        "[field_streaming] tick player_pos={:?} fields_found={}",
-        player_local_pos,
-        field_query.iter().count()
-    );
-
-    // Determine which fields should be loaded
-    let mut should_load: Vec<String> = Vec::new();
-
-    for (_field_entity, field, field_transform, _orbital_body) in &field_query {
-        // Use the field's actual transform position directly (already in local
-        // coordinates, same frame as player_local_pos). Recomputing via
-        // compute_orbital_position would return absolute coordinates relative
-        // to the sun, which does not account for the floating origin offset
-        // and produces wrong distances after recentering.
-        let field_pos = field_transform.translation();
-        let distance = player_local_pos.distance(field_pos);
-        tracing::info!(
-            "[field_streaming] field={} field_pos={:?} player_pos={:?} distance={:.3e} STREAMING={:.3e} within={}",
-            field.id,
-            field_pos,
-            player_local_pos,
-            distance,
-            STREAMING_DISTANCE_M,
-            distance <= STREAMING_DISTANCE_M
-        );
-        if distance <= STREAMING_DISTANCE_M {
-            should_load.push(field.id.clone());
-        }
-    }
-    tracing::info!("[field_streaming] should_load={:?}", should_load);
-
-    // Despawn fields that are no longer needed
-    let mut to_despawn: Vec<Entity> = Vec::new();
-    for (entity, gen_field) in &existing_fields {
-        if !should_load.contains(&gen_field.field_id) {
-            to_despawn.push(entity);
-            loaded_sectors.fields.retain(|id| id != &gen_field.field_id);
-        }
-    }
-    for entity in to_despawn {
-        commands.entity(entity).despawn();
-    }
-
-    // Spawn new fields that are needed
+    // Spawn new field cells that are needed
     for (_field_entity, field, field_transform, orbital_body) in &field_query {
-        for field_id in &should_load {
-            if field_id != &field.id {
+        for (field_id, cell_type, cell_index) in &should_load {
+            if field_id != &field.id || *cell_type != CellType::Field {
                 continue;
             }
 
             // Check if already loaded
-            let already_loaded = existing_fields.iter().any(|(_, f)| f.field_id == *field_id);
+            let already_loaded = existing_cells.iter().any(|(_, c)| {
+                c.parent_id == *field_id && c.cell_type == *cell_type && c.cell_index == *cell_index
+            });
             if already_loaded {
                 continue;
             }
 
-            // Generate the field
-            let params = build_field_params(
+            // Compute cell size and cell center
+            let cell_size = compute_cell_size(field.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
+            let field_center = field_transform.translation();
+            let cell_center_local = floating_origin.to_local(
+                field_center
+                    + Vec3::new(
+                        cell_index.0 as f32 * cell_size,
+                        cell_index.1 as f32 * cell_size,
+                        cell_index.2 as f32 * cell_size,
+                    )
+                    + Vec3::splat(cell_size * 0.5),
+            );
+
+            // Build cell params
+            let params = build_cell_params_field(
                 field,
-                field_transform,
                 orbital_body,
+                CellType::Field,
+                *cell_index,
+                cell_size,
+                cell_center_local,
                 simulation_time,
                 detail_level,
             );
-            let mut asteroids = generate_field(&params);
+
+            // Generate asteroids for this cell
+            let mut asteroids = generate_cell(&params);
 
             // Apply delta store modifications
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             field_id.hash(&mut hasher);
             let field_hash = hasher.finish();
-            apply_deltas_to_field(
+            apply_deltas_to_cell(
                 &mut asteroids,
                 &delta_store,
                 StableBodyId {
@@ -529,14 +467,16 @@ pub fn field_streaming_system(
             // Separate overlaps
             separate_overlaps(&mut asteroids);
 
-            // Spawn the asteroids
-            let field_abs_pos = field_transform.translation();
-            let field_gen_entity = commands
+            // Spawn the cell entity at its local position
+            let cell_entity = commands
                 .spawn((
-                    Name::new(format!("GeneratedField: {field_id}")),
-                    Transform::from_translation(field_abs_pos),
-                    GeneratedField {
-                        field_id: field_id.clone(),
+                    Name::new(format!("Cell: {field_id} cell {cell_index:?}")),
+                    Transform::from_translation(cell_center_local),
+                    Cell {
+                        parent_id: field_id.clone(),
+                        cell_type: *cell_type,
+                        cell_index: *cell_index,
+                        cell_size,
                         generated_asteroids: asteroids.clone(),
                     },
                 ))
@@ -544,112 +484,61 @@ pub fn field_streaming_system(
 
             // Spawn each asteroid as a child entity
             tracing::info!(
-                "[field_streaming] SPAWNING field={} asteroids={}",
+                "[cell_streaming] SPAWNING cell={:?} field={} asteroids={}",
+                cell_index,
                 field_id,
                 asteroids.len()
             );
             for asteroid in asteroids {
-                // Extract values needed for SpawnEntity event before moving asteroid
                 let stable_id = asteroid.stable_id;
-                let mesh_name = asteroid.mesh_name.clone();
-                let collision_shape = asteroid.collision_shape;
-                let bounding_box = asteroid.bounding_box;
-                let radius = asteroid.radius;
-                let mass = asteroid.mass;
                 let position = asteroid.position;
-                let rotation = asteroid.rotation;
 
-                spawn_generated_asteroid(
+                // Cell center is at cell_center_local in local coordinates.
+                // The relative position from cell entity to asteroid is asteroid.position - cell_center_local.
+                let relative_position = position - cell_center_local;
+
+                let entity_id = format!("asteroid_{stable_id}");
+                let asteroid_entity = spawn_generated_asteroid(
                     &mut commands,
                     &asset_server,
                     asteroid,
-                    field_gen_entity,
-                    field_abs_pos,
+                    cell_entity,
+                    relative_position,
                     field_id,
                     "asteroid_field",
                 );
 
-                // Emit SpawnEntity event so navigation list rebuilds
-                let template_radius = match collision_shape.shape_type {
-                    CollisionShapeType::Sphere { radius } => radius,
-                    _ => 1.0,
-                };
-                let template = LoadedTemplate {
-                    template: EntityTemplate::Asteroid(AsteroidTemplate {
-                        entity_type: "asteroid".to_string(),
-                        collision_shape,
-                        bounding_box,
-                        is_gravity_source: false,
-                    }),
-                    template_path: format!("templates/{mesh_name}/asteroid.json"),
-                };
-                spawn_events.write(SpawnEntity {
-                    id: format!("asteroid_{stable_id}"),
-                    template,
-                    position: position - field_abs_pos,
-                    rotation,
-                    scale: Vec3::splat(radius / template_radius),
-                    ai_task: None,
-                    mass: Some(mass),
-                    orbital_parameters: None,
-                    asteroid_belt_parameters: None,
-                    asteroid_field_parameters: None,
+                // Emit EntitySpawned notification for listeners (e.g., navigation list)
+                spawn_events.write(EntitySpawned {
+                    id: entity_id.clone(),
+                    entity_type: "asteroid".to_string(),
+                    world_entity_id: entity_id.clone(),
+                    entity: asteroid_entity,
                 });
             }
 
             // Track as loaded
-            loaded_sectors.fields.push(field_id.clone());
+            loaded_cells
+                .cells
+                .push((field_id.clone(), *cell_type, *cell_index));
         }
     }
     // Emit event so navigation list rebuilds with new asteroids
     nav_list_events.write(NavigationListChanged);
 }
 
-/// Sector identity comes from orbital position, not a running counter.
-/// Finds the nearest sector index for a belt based on player's absolute position.
-fn find_nearest_sector_index(
-    _orbital_parent: &str,
-    orbital_distance: f32,
-    sector_size: f32,
-    player_pos: Vec3,
-) -> i64 {
-    // Calculate the angle around the orbital parent
-    // For simplicity, assume parent is at origin (sun)
-    // Angle 0 is at positive X axis, increasing towards positive Y
-    let angle = player_pos.y.atan2(player_pos.x);
-    let circumference = 2.0 * std::f32::consts::PI * orbital_distance;
-    #[allow(clippy::cast_possible_truncation)]
-    let num_sectors = (circumference / sector_size).ceil() as i64;
-    // Map angle from [-PI, PI] to [0, 2*PI), then to [0, num_sectors)
-    let angle_normalized = if angle < 0.0 {
-        2.0f32.mul_add(std::f32::consts::PI, angle)
-    } else {
-        angle
-    };
-    let sector_index = {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let idx =
-            (angle_normalized / (2.0 * std::f32::consts::PI) * num_sectors as f32).floor() as i64;
-        idx
-    };
-    sector_index.clamp(0, num_sectors - 1)
-}
-
-/// Builds parameters for generating a belt sector.
-#[derive(Debug, Clone)]
-struct BeltSectorBuildContext {
-    sector_index: i64,
+/// Builds unified cell parameters for both fields and belts.
+#[allow(clippy::too_many_arguments)]
+fn build_cell_params(
+    belt: &AsteroidBelt,
+    orbital_body: &OrbitalBody,
+    cell_type: CellType,
+    cell_index: (i64, i64, i64),
+    cell_size: f32,
+    cell_center: Vec3,
     simulation_time: f32,
     detail_level: f32,
-    orbital_parent: String,
-}
-
-fn build_belt_sector_params(
-    belt: &AsteroidBelt,
-    _belt_transform: &GlobalTransform,
-    orbital_body: &OrbitalBody,
-    ctx: BeltSectorBuildContext,
-) -> BeltSectorParams {
+) -> CellParams {
     // Convert excluded radii from the belt component (already in SI units)
     let excluded_radii: Vec<crate::belt_field_generation::ExcludedRadius> = belt
         .excluded_radii
@@ -670,36 +559,42 @@ fn build_belt_sector_params(
         })
         .collect();
 
-    BeltSectorParams {
-        belt_id: belt.id.clone(),
-        sector_index: ctx.sector_index,
-        template: belt.template.clone(),
-        orbital_parent: ctx.orbital_parent,
-        orbital_distance: orbital_body.orbital_distance,
-        orbital_period: orbital_body.orbital_period,
+    CellParams {
+        parent_id: belt.id.clone(),
+        cell_type,
+        cell_index,
+        cell_size,
+        cell_center,
+        belt_template: Some(belt.template.clone()),
+        field_template: None,
+        orbital_parent: Some(orbital_body.orbital_parent.to_string()),
+        orbital_distance: Some(orbital_body.orbital_distance),
+        orbital_period: Some(orbital_body.orbital_period),
         orbital_eccentricity: orbital_body.orbital_eccentricity,
         orbital_inclination: orbital_body.orbital_inclination,
-        sector_size: belt.sector_size,
-        radial_extent: belt.radial_extent,
-        thickness: belt.thickness,
+        extent: belt.radial_extent,
         mean_spacing: belt.mean_spacing,
         excluded_radii,
         size_distribution,
         density: belt.density,
         seed: belt.seed,
-        simulation_time: ctx.simulation_time,
-        detail_level: ctx.detail_level,
+        simulation_time,
+        detail_level,
     }
 }
 
-/// Builds parameters for generating a field.
-fn build_field_params(
+/// Builds unified cell parameters for a field.
+#[allow(clippy::too_many_arguments)]
+fn build_cell_params_field(
     field: &AsteroidField,
-    _field_transform: &GlobalTransform,
     orbital_body: Option<&OrbitalBody>,
+    cell_type: CellType,
+    cell_index: (i64, i64, i64),
+    cell_size: f32,
+    cell_center: Vec3,
     simulation_time: f32,
     detail_level: f32,
-) -> FieldParams {
+) -> CellParams {
     // Convert size distribution from the field component
     let size_distribution: Vec<SizeDistributionEntry> = field
         .size_distribution
@@ -710,14 +605,22 @@ fn build_field_params(
         })
         .collect();
 
-    FieldParams {
-        field_id: field.id.clone(),
-        template: field.template.clone(),
+    CellParams {
+        parent_id: field.id.clone(),
+        cell_type,
+        cell_index,
+        cell_size,
+        cell_center,
+        belt_template: None,
+        field_template: Some(field.template.clone()),
         orbital_parent: orbital_body.map(|ob| ob.orbital_parent.to_string()),
         orbital_distance: orbital_body.map(|ob| ob.orbital_distance),
         orbital_period: orbital_body.map(|ob| ob.orbital_period),
+        orbital_eccentricity: 0.0,
+        orbital_inclination: 0.0,
         extent: field.extent,
         mean_spacing: field.mean_spacing,
+        excluded_radii: vec![],
         size_distribution,
         density: field.density,
         seed: field.seed,
@@ -726,8 +629,8 @@ fn build_field_params(
     }
 }
 
-/// Applies delta store modifications to a belt sector's asteroids.
-fn apply_deltas_to_sector(
+/// Applies delta store modifications to a cell's asteroids.
+fn apply_deltas_to_cell(
     asteroids: &mut Vec<GeneratedAsteroid>,
     delta_store: &AsteroidDeltaStore,
     parent_id: StableBodyId,
@@ -762,7 +665,6 @@ fn apply_deltas_to_sector(
                         orbital_params,
                     );
                     asteroid.position = new_pos;
-                    // Would need to store velocity on the asteroid
                 }
             }
             crate::belt_field_generation::AsteroidDelta::Added {
@@ -806,95 +708,18 @@ fn apply_deltas_to_sector(
     }
 }
 
-/// Applies delta store modifications to a field's asteroids.
-fn apply_deltas_to_field(
-    asteroids: &mut Vec<GeneratedAsteroid>,
-    delta_store: &AsteroidDeltaStore,
-    parent_id: StableBodyId,
-    simulation_time: f32,
-) {
-    let deltas = delta_store.get_deltas_for(parent_id.kind, parent_id.id);
-    for delta in deltas {
-        match delta {
-            crate::belt_field_generation::AsteroidDelta::Destroyed { stable_id } => {
-                asteroids.retain(|a| a.stable_id != stable_id.id);
-            }
-            crate::belt_field_generation::AsteroidDelta::Displaced {
-                stable_id,
-                position,
-                velocity,
-                timestamp,
-            } => {
-                if let Some(asteroid) = asteroids.iter_mut().find(|a| a.stable_id == stable_id.id)
-                    && let Some(orbital_params) = asteroid.orbital_params.as_ref()
-                {
-                    let (new_pos, _new_vel) = propagate_displaced_asteroid(
-                        *position,
-                        *velocity,
-                        *timestamp,
-                        simulation_time,
-                        orbital_params,
-                    );
-                    asteroid.position = new_pos;
-                }
-            }
-            crate::belt_field_generation::AsteroidDelta::Added {
-                stable_id: _stable_id,
-                position: _position,
-                velocity: _velocity,
-                radius: _radius,
-                mesh_name: _mesh_name,
-                timestamp: _timestamp,
-            } => {
-                // Add new asteroid from delta
-            }
-        }
-    }
-}
-
-/// Calculates the world position of a belt sector center.
-/// The sector is positioned on the orbital ring at the given angle.
-fn sector_world_position(
-    _belt_id: &str,
-    sector_index: i64,
-    orbital_distance: f32,
-    sector_size: f32,
-) -> Vec3 {
-    let circumference = 2.0 * std::f32::consts::PI * orbital_distance;
-    #[allow(clippy::cast_possible_truncation)]
-    let num_sectors = (circumference / sector_size).ceil() as i64;
-    #[allow(clippy::cast_precision_loss)]
-    let angle = (sector_index as f64 / num_sectors as f64) * 2.0 * std::f64::consts::PI;
-    #[allow(clippy::cast_possible_truncation)]
-    Vec3::new(
-        orbital_distance * angle.cos() as f32,
-        orbital_distance * angle.sin() as f32,
-        0.0,
-    )
-}
-
-/// Computes orbital position for a body at a given time.
-#[allow(dead_code)]
-fn compute_orbital_position(orbital: &OrbitalBody, time: f32) -> Vec3 {
-    // Simplified - would use proper Keplerian propagation
-    let angle =
-        orbital.initial_orbital_angle + 2.0 * std::f32::consts::PI * time / orbital.orbital_period;
-    let x = orbital.orbital_distance * angle.cos();
-    let y = orbital.orbital_distance * angle.sin();
-    let z = 0.0;
-    Vec3::new(x, y, z)
-}
-
 /// Spawns a generated asteroid as an entity.
+///
+/// Returns the spawned Bevy `Entity` so callers can emit `EntitySpawned`.
 fn spawn_generated_asteroid(
     commands: &mut Commands<'_, '_>,
     _asset_server: &Res<'_, AssetServer>,
     asteroid: GeneratedAsteroid,
     parent: Entity,
-    sector_abs_pos: Vec3,
+    relative_position: Vec3,
     parent_name: &str,
     parent_type: &str,
-) {
+) -> Entity {
     let entity_id = format!("asteroid_{}", asteroid.stable_id);
 
     // The template mesh's collision shape radius (metres).
@@ -913,19 +738,14 @@ fn spawn_generated_asteroid(
         )
     };
 
-    // Asteroid positions are in absolute coordinates (relative to orbital parent/sun).
-    // The sector entity is at its absolute position, so we need to make asteroid positions
-    // relative to the sector entity.
-    let relative_position = asteroid.position - sector_abs_pos;
-
     tracing::info!(
-        "[spawn_generated_asteroid] id={} parent={} parent_type={} abs_pos={:?} rel_pos={:?} sector_abs_pos={:?}",
+        "[spawn_generated_asteroid] id={} parent={} parent_type={} abs_pos={:?} rel_pos={:?} rel_pos_len={:.3}",
         entity_id,
         parent_name,
         parent_type,
         asteroid.position,
         relative_position,
-        sector_abs_pos
+        relative_position.length()
     );
 
     let mut entity_commands = commands.spawn((
@@ -965,7 +785,9 @@ fn spawn_generated_asteroid(
         entity_commands.insert(crate::OrbitalParentId(orbital.orbital_parent));
     }
 
+    let asteroid_entity = entity_commands.id();
     entity_commands.set_parent_in_place(parent);
+    asteroid_entity
 }
 
 /// Plugin for belt and field streaming.
@@ -973,12 +795,11 @@ pub struct BeltFieldStreamingPlugin;
 
 impl Plugin for BeltFieldStreamingPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<LoadedSectors>()
+        app.init_resource::<LoadedCells>()
             .init_resource::<AsteroidDeltaStore>()
             .add_systems(
                 FixedUpdate,
-                (belt_sector_streaming_system, field_streaming_system)
-                    .run_if(in_state(AppState::InGame)),
+                cell_streaming_system.run_if(in_state(AppState::InGame)),
             );
     }
 }

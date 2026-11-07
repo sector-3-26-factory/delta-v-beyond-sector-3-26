@@ -48,14 +48,16 @@ pub mod spawn;
 pub mod systems;
 
 pub use belt_field_generation::{
-    AsteroidDelta, AsteroidDeltaStore, BeltSectorParams, FieldParams, GeneratedAsteroid,
-    OrbitalParams, SizeDistributionEntry, StableBodyId, generate_belt_sector, generate_field,
+    AsteroidDelta, AsteroidDeltaStore, CellParams, CellType, GeneratedAsteroid, OrbitalParams,
+    SizeDistributionEntry, StableBodyId, cell_index, compute_cell_size, generate_cell,
     propagate_displaced_asteroid, separate_overlaps,
 };
 pub use belt_field_spawn::{
     AsteroidBelt, AsteroidField, spawn_asteroid_belt, spawn_asteroid_field,
 };
-pub use belt_field_streaming::{ParentEntityId, ParentEntityType};
+pub use belt_field_streaming::{
+    Cell, LoadedCells, ParentEntityId, ParentEntityType, TARGET_ASTEROIDS_PER_CELL,
+};
 pub use celestial::{
     LazyLoadMesh, Navigable, OrbitalBody, OrbitalParentId, PendingCelestialMesh, Planet, Sun,
     SunFallbackVfx,

@@ -27,7 +27,8 @@
 use bevy::light::{NotShadowCaster, PointLight};
 use bevy::prelude::*;
 use delta_v_core::{
-    DebugAxesEligible, EntityType, RenderLayer, SpawnEntity, Targetable, WorldEntityId,
+    DebugAxesEligible, EntitySpawned, EntityType, RenderLayer, SpawnEntity, Targetable,
+    WorldEntityId,
 };
 use delta_v_types::{
     compute_debug_axis_length, require_mass, scale_bounding_box, scale_collision_shape,
@@ -60,6 +61,7 @@ use crate::{
 pub fn spawn_sun(
     mut events: MessageReader<'_, '_, SpawnEntity>,
     mut commands: Commands<'_, '_>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
     _asset_server: Res<'_, AssetServer>,
 ) {
     for spawn in events.read() {
@@ -121,6 +123,14 @@ pub fn spawn_sun(
                 Visibility::default(),
             ))
             .id();
+
+        // Emit EntitySpawned notification for listeners (e.g., navigation list)
+        spawn_events.write(EntitySpawned {
+            id: entity_id.clone(),
+            entity_type: "sun".to_string(),
+            world_entity_id: entity_id.clone(),
+            entity: sun_entity,
+        });
 
         // Add collision shape with scaling using shared function
         let scaled_collision_shape = scale_collision_shape(&collision_shape_data, scale_factor);
@@ -189,11 +199,13 @@ pub fn spawn_sun(
 #[allow(
     clippy::needless_pass_by_value,
     clippy::cast_possible_truncation,
-    clippy::expect_used
+    clippy::expect_used,
+    clippy::too_many_lines
 )]
 pub fn spawn_planet(
     mut events: MessageReader<'_, '_, SpawnEntity>,
     mut commands: Commands<'_, '_>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
     _asset_server: Res<'_, AssetServer>,
 ) {
     for spawn in events.read() {
@@ -317,6 +329,15 @@ pub fn spawn_planet(
             StaticBody,
         ));
 
+        // Emit EntitySpawned notification for listeners (e.g., navigation list)
+        let planet_entity = entity_commands.id();
+        spawn_events.write(EntitySpawned {
+            id: entity_id.clone(),
+            entity_type: "planet".to_string(),
+            world_entity_id: entity_id.clone(),
+            entity: planet_entity,
+        });
+
         tracing::info!(
             "spawned planet: {entity_id} (mass={mass:.3e} kg, distance={orbital_distance:.3e} m, period={orbital_period:.3e} s)",
             orbital_distance = orbital_distance,
@@ -341,6 +362,7 @@ pub fn spawn_planet(
 pub fn spawn_asteroid(
     mut events: MessageReader<'_, '_, SpawnEntity>,
     mut commands: Commands<'_, '_>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
     _asset_server: Res<'_, AssetServer>,
 ) {
     for spawn in events.read() {
@@ -447,6 +469,15 @@ pub fn spawn_asteroid(
             scaled_collision_shape.offset
         );
 
+        // Emit EntitySpawned notification for listeners (e.g., navigation list)
+        let asteroid_entity = entity_commands.id();
+        spawn_events.write(EntitySpawned {
+            id: entity_id.clone(),
+            entity_type: "asteroid".to_string(),
+            world_entity_id: entity_id.clone(),
+            entity: asteroid_entity,
+        });
+
         tracing::info!(
             "spawned asteroid: {entity_id} (mass={mass:.3e} kg, orbital={})",
             if orbital_parent_id.is_empty() {
@@ -466,10 +497,15 @@ pub fn spawn_asteroid(
 ///
 /// Panics if the template is missing required fields. This is intentional per
 /// ADR-0013 (no silent fallbacks).
-#[allow(clippy::needless_pass_by_value, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::needless_pass_by_value,
+    clippy::cast_possible_truncation,
+    clippy::too_many_lines
+)]
 pub fn spawn_moon(
     mut events: MessageReader<'_, '_, SpawnEntity>,
     mut commands: Commands<'_, '_>,
+    mut spawn_events: MessageWriter<'_, EntitySpawned>,
     _asset_server: Res<'_, AssetServer>,
 ) {
     for spawn in events.read() {
@@ -591,6 +627,15 @@ pub fn spawn_moon(
             CollisionLayersComponent::new(delta_v_types::collision::layers::CELESTIAL),
             StaticBody,
         ));
+
+        // Emit EntitySpawned notification for listeners (e.g., navigation list)
+        let moon_entity = entity_commands.id();
+        spawn_events.write(EntitySpawned {
+            id: entity_id.clone(),
+            entity_type: "moon".to_string(),
+            world_entity_id: entity_id.clone(),
+            entity: moon_entity,
+        });
 
         tracing::info!(
             "spawned moon: {entity_id} (mass={mass:.3e} kg, distance={orbital_distance:.3e} m, period={orbital_period:.3e} s)",

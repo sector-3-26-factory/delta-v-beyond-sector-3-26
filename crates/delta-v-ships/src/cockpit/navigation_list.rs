@@ -112,6 +112,14 @@ fn rebuild_navigation_list(
                         return None;
                     }
                     // Combat mode: only Targetable entities (ships, stations, projectiles)
+                    tracing::debug!(
+                        "[nav_list] distance calc combat: player_pos={:?} entity={:?} entity_type={} entity_id={} entity_pos={:?}",
+                        player_pos,
+                        entity,
+                        entity_type.0,
+                        entity_id.0,
+                        transform.translation
+                    );
                     let distance = distance_to_surface(player_pos, transform.translation, shape);
                     let display_name = if entity_type.0 == "asteroid" {
                         if let (Some(parent_id), Some(parent_type)) = (parent_id, parent_type) {
@@ -166,6 +174,14 @@ fn rebuild_navigation_list(
                     // - Belt and field asteroids: only while their sector/field is loaded
                     // For now, all Navigable entities are included; SOI check for moons
                     // and sector loading for belt asteroids will be added when those systems exist.
+                    tracing::debug!(
+                        "[nav_list] distance calc nav: player_pos={:?} entity={:?} entity_type={} entity_id={} entity_pos={:?}",
+                        player_pos,
+                        entity,
+                        entity_type.0,
+                        entity_id.0,
+                        transform.translation
+                    );
                     let distance = distance_to_surface(player_pos, transform.translation, shape);
                     let display_name = if entity_type.0 == "asteroid" {
                         if let (Some(parent_id), Some(parent_type)) = (parent_id, parent_type) {
@@ -367,7 +383,7 @@ pub fn rebuild_on_spawn_despawn_system(
         ),
         With<delta_v_physics::Navigable>,
     >,
-    mut spawn_events: MessageReader<'_, '_, delta_v_core::SpawnEntity>,
+    mut spawn_events: MessageReader<'_, '_, delta_v_core::EntitySpawned>,
     mut nav_list_events: MessageWriter<'_, NavigationListChanged>,
 ) {
     let _span = tracing::info_span!("delta_v_ships::rebuild_on_spawn_despawn_system").entered();
@@ -376,7 +392,7 @@ pub fn rebuild_on_spawn_despawn_system(
     let mut should_rebuild = false;
     for _event in spawn_events.read() {
         should_rebuild = true;
-        tracing::debug!("[nav_list] spawn event received, will rebuild");
+        tracing::debug!("[nav_list] entity spawned event received, will rebuild");
     }
 
     // Check for despawns: any entity in the list that no longer exists in the queries

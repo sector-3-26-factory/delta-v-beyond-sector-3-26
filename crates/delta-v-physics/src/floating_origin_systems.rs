@@ -45,6 +45,7 @@ pub fn check_and_recenter_origin_system(
         (
             Entity,
             &Transform,
+            Option<&Name>,
             Option<&ChildOf>,
             Option<&RenderLayers>,
             Option<&DirectionalLight>,
@@ -55,7 +56,7 @@ pub fn check_and_recenter_origin_system(
     current_origin: Res<'_, FloatingOrigin>,
 ) {
     // Get the player ship's position
-    let Ok((_, player_transform, _, _, _, _)) = query.get(player_entity.0) else {
+    let Ok((_, player_transform, _, _, _, _, _)) = query.get(player_entity.0) else {
         return; // Player ship not found
     };
     let player_pos = player_transform.translation;
@@ -80,7 +81,7 @@ pub fn check_and_recenter_origin_system(
     let entity_data: Vec<(Entity, Vec3, Quat, Vec3)> = query
         .iter()
         .filter(
-            |(_, _, parent, render_layers, directional_light, ambient_light)| {
+            |(_, _, _, parent, render_layers, directional_light, ambient_light)| {
                 // Exclude child entities
                 if parent.is_some() {
                     return false;
@@ -94,7 +95,7 @@ pub fn check_and_recenter_origin_system(
                 render_layers.is_none_or(|layers| layers.intersects(&RenderLayers::layer(0)))
             },
         )
-        .map(|(entity, transform, _, _, _, _)| {
+        .map(|(entity, transform, _, _, _, _, _)| {
             (
                 entity,
                 transform.translation,
@@ -130,8 +131,16 @@ pub fn check_and_recenter_origin_system(
     // Each entity's new position = old position - player's local position.
     // Rotation and scale are preserved to avoid resetting entity orientations and sizes.
     for (entity, old_pos, rotation, scale) in entity_data {
+        let new_pos = old_pos - translation;
+        tracing::debug!(
+            "[floating_origin] recenter entity={:?} old_pos={:?} new_pos={:?} translation={:?}",
+            entity,
+            old_pos,
+            new_pos,
+            translation
+        );
         commands.entity(entity).insert(Transform {
-            translation: old_pos - translation,
+            translation: new_pos,
             rotation,
             scale,
         });

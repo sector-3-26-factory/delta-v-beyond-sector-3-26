@@ -276,23 +276,20 @@ fn test_belt_and_field_entities_spawn_and_generate_asteroids_with_mass(app: &mut
 /// Test: belt sectors are loaded when the player ship is on the belt's
 /// orbital ring (the happy path).
 fn test_belt_streaming_happy_path(app: &mut App) {
-    use delta_v_physics::belt_field_streaming::LoadedSectors;
+    use delta_v_physics::belt_field_generation::CellType;
+    use delta_v_physics::belt_field_streaming::LoadedCells;
 
     delta_v_test_framework::run_fixed_updates(app, 5);
 
-    let loaded = app.world().resource::<LoadedSectors>();
+    let loaded = app.world().resource::<LoadedCells>();
     assert!(
-        !loaded.belt_sectors.is_empty(),
-        "belt sectors should be loaded when player is on the belt ring"
+        !loaded.cells.is_empty(),
+        "belt cells should be loaded when player is on the belt ring"
     );
-    assert!(
-        loaded.belt_sectors.len() == 3,
-        "exactly 3 belt sectors should be loaded (index-1, index, index+1)"
-    );
-    for (id, _) in &loaded.belt_sectors {
+    for (id, cell_type, _) in &loaded.cells {
         assert!(
-            id == "test_belt",
-            "loaded sector should belong to test_belt"
+            id == "test_belt" && *cell_type == CellType::Belt,
+            "loaded cell should belong to test_belt"
         );
     }
 }
@@ -301,7 +298,7 @@ fn test_belt_streaming_happy_path(app: &mut App) {
 /// the belt (outside streaming distance).
 fn test_belt_streaming_player_far(app: &mut App) {
     use delta_v_core::PlayerShipEntity;
-    use delta_v_physics::belt_field_streaming::LoadedSectors;
+    use delta_v_physics::belt_field_streaming::LoadedCells;
 
     let player = app.world().resource::<PlayerShipEntity>().0;
     if let Ok(mut entity) = app.world_mut().get_entity_mut(player) {
@@ -312,10 +309,10 @@ fn test_belt_streaming_player_far(app: &mut App) {
 
     delta_v_test_framework::run_fixed_updates(app, 5);
 
-    let loaded = app.world().resource::<LoadedSectors>();
+    let loaded = app.world().resource::<LoadedCells>();
     assert!(
-        loaded.belt_sectors.is_empty(),
-        "no belt sectors should be loaded when player is far from the belt"
+        loaded.cells.is_empty(),
+        "no belt cells should be loaded when player is far from the belt"
     );
 }
 
