@@ -19,8 +19,9 @@ with its original number for historical traceability.
 | 0004 | [Commit message convention](0004-commit-message-convention.md)            | Accepted |
 | 0005 | [Plugin architecture](0005-plugin-architecture.md)                        | Accepted |
 | 0006 | [Coordinate system and units](0006-coordinate-system-and-units.md)        | Accepted |
-| 0007 | [Floating origin for large worlds](0007-floating-origin.md)               | Accepted |
+| 0007 | [Floating origin for large worlds](0007-floating-origin.md)               | Superseded by ADR-0062 |
 | 0008 | [Physical units in JSON](0008-physical-units-in-json.md)                  | Accepted |
+| 0062 | [f64 world positions with f32 presentation (floating origin)](0062-f64-world-positions-f32-presentation.md) | Accepted |
 | 0009 | [Newtonian physics with gravity](0009-newtonian-physics-with-gravity.md)  | Accepted |
 | 0010 | [Configuration system](0010-configuration-system.md)                      | Accepted |
 | 0011 | [Keybindings configuration](0011-keybindings-configuration.md)            | Accepted |

@@ -20,7 +20,8 @@ informational and must be aligned with.
 
 [ADR-0006]: Coordinate system is right-handed, `+Y` up, `-Z` forward (Bevy/glTF 2.0 default). Engine units: meters, kilograms, seconds, radians. NEVER invent a different convention. JSON content may use other units (km, AU, etc.) but MUST convert to base units at load time per ADR-0008.
 
-[ADR-0007]: ALWAYS use the floating-origin technique for position representation. Physics and rendering use `f32` relative to a movable origin. When player ship exceeds configured threshold from origin, recentre all entity Transforms in one system pass. NEVER use raw world-absolute `f32` positions for physics. NEVER adopt `f64` everywhere or hierarchical chunk coordinates without a new ADR.
+[ADR-0007]: **Superseded by ADR-0062.** See ADR-0062 for the current f64 world data / f32 presentation position architecture.
+[ADR-0062]: World position data is f64 (`DVec3`); presentation is f32 (Bevy `Transform.translation`). This is a pure type change — no new component, no new ECS layer, no new position store. `FloatingOrigin.offset` is `DVec3`; `to_absolute`/`to_local` take and return `DVec3`. All position data (`EntitySpawn.position`, `GeneratedAsteroid.position`, cell centers, offsets, generated asteroid positions`) uses `DVec3`. Cast to f32 via `.as_f32()` ONLY at the presentation boundary where world data meets `Transform.translation`. NEVER use raw world-absolute `f32` positions for physics.
 
 [ADR-0008]: ALL numeric physical quantities in JSON MUST be expressed as `{"value": <number>, "unit": "<unit>"}`. The `unit` field is REQUIRED — missing `unit` is a schema validation failure. `value` must be finite (no NaN, no Infinity). Allowed units are defined in `assets/json/schema/units.schema.json`. NEVER use bare numbers for physical magnitudes in JSON.
 

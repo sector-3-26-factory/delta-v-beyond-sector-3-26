@@ -1,8 +1,9 @@
 # ADR-0007: Floating origin for large worlds
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR-0062
 - **Date**: 2026-05-19
 - **Deciders**: Cute-Donkey
+- **Superseded by**: ADR-0062
 
 ## Context
 
