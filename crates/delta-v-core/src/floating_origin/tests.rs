@@ -21,40 +21,41 @@
 //! Tests for floating origin management.
 
 use super::*;
+use delta_v_types::spatial::DVec3;
 
 #[test]
 fn test_floating_origin_default() {
     let origin = FloatingOrigin::default();
-    assert_eq!(origin.offset, Vec3::ZERO);
+    assert_eq!(origin.offset, DVec3::ZERO);
 }
 
 #[test]
 fn test_floating_origin_new() {
-    let offset = Vec3::new(1000.0, 2000.0, 3000.0);
+    let offset = DVec3::new(1000.0, 2000.0, 3000.0);
     let origin = FloatingOrigin::new(offset);
     assert_eq!(origin.offset, offset);
 }
 
 #[test]
 fn test_to_absolute() {
-    let origin = FloatingOrigin::new(Vec3::new(1000.0, 0.0, 0.0));
-    let local_pos = Vec3::new(100.0, 0.0, 0.0);
+    let origin = FloatingOrigin::new(DVec3::new(1000.0, 0.0, 0.0));
+    let local_pos = DVec3::new(100.0, 0.0, 0.0);
     let absolute = origin.to_absolute(local_pos);
-    assert_eq!(absolute, Vec3::new(1100.0, 0.0, 0.0));
+    assert_eq!(absolute, DVec3::new(1100.0, 0.0, 0.0));
 }
 
 #[test]
 fn test_to_local() {
-    let origin = FloatingOrigin::new(Vec3::new(1000.0, 0.0, 0.0));
-    let absolute_pos = Vec3::new(1100.0, 0.0, 0.0);
+    let origin = FloatingOrigin::new(DVec3::new(1000.0, 0.0, 0.0));
+    let absolute_pos = DVec3::new(1100.0, 0.0, 0.0);
     let local = origin.to_local(absolute_pos);
-    assert_eq!(local, Vec3::new(100.0, 0.0, 0.0));
+    assert_eq!(local, DVec3::new(100.0, 0.0, 0.0));
 }
 
 #[test]
 fn test_roundtrip_conversion() {
-    let origin = FloatingOrigin::new(Vec3::new(5000.0, -3000.0, 1000.0));
-    let local_pos = Vec3::new(100.0, 200.0, 300.0);
+    let origin = FloatingOrigin::new(DVec3::new(5000.0, -3000.0, 1000.0));
+    let local_pos = DVec3::new(100.0, 200.0, 300.0);
     let absolute = origin.to_absolute(local_pos);
     let back_to_local = origin.to_local(absolute);
     assert_eq!(local_pos, back_to_local);

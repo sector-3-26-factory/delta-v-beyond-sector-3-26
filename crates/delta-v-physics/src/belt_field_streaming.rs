@@ -32,9 +32,9 @@ use delta_v_core::{
     AppState, EntitySpawned, EntityType, FloatingOrigin, NavigationListChanged, PlayerShipEntity,
     Targetable, WorldEntityId,
 };
-use delta_v_types::PlayerSettings;
 use delta_v_types::collision::layers::ASTEROID;
 use delta_v_types::{CollisionShapeData, CollisionShapeType};
+use delta_v_types::{PlayerSettings, spatial::DVec3};
 use std::hash::{Hash, Hasher};
 use tracing::instrument;
 
@@ -138,7 +138,7 @@ pub fn cell_streaming_system(
         return;
     };
     let player_local_pos = player_transform.translation();
-    let player_abs_pos = floating_origin.to_absolute(player_local_pos);
+    let player_abs_pos = floating_origin.to_absolute(DVec3::from(player_local_pos));
     let simulation_time = time.elapsed_secs();
     let detail_level = player_settings.detail_level;
     tracing::debug!(
@@ -162,7 +162,8 @@ pub fn cell_streaming_system(
             );
             continue;
         };
-        let parent_abs_pos = floating_origin.to_absolute(parent_transform.translation());
+        let parent_abs_pos =
+            floating_origin.to_absolute(DVec3::from(parent_transform.translation()));
         let player_rel_parent = player_abs_pos - parent_abs_pos;
         let player_dist = player_rel_parent.length();
         let player_z = player_rel_parent.z.abs();
@@ -174,16 +175,16 @@ pub fn cell_streaming_system(
         let belt_half_thickness = belt.thickness / 2.0;
 
         // Distance from player to belt volume
-        let radial_distance = if player_dist < belt_inner_radius {
-            belt_inner_radius - player_dist
-        } else if player_dist > belt_outer_radius {
-            player_dist - belt_outer_radius
+        let radial_distance = if player_dist < f64::from(belt_inner_radius) {
+            f64::from(belt_inner_radius) - player_dist
+        } else if player_dist > f64::from(belt_outer_radius) {
+            player_dist - f64::from(belt_outer_radius)
         } else {
             0.0 // Inside radial extent
         };
 
-        let vertical_distance = if player_z > belt_half_thickness {
-            player_z - belt_half_thickness
+        let vertical_distance = if player_z > f64::from(belt_half_thickness) {
+            player_z - f64::from(belt_half_thickness)
         } else {
             0.0 // Inside thickness
         };
@@ -197,10 +198,10 @@ pub fn cell_streaming_system(
             belt_outer_radius,
             distance_to_belt,
             STREAMING_DISTANCE_M,
-            distance_to_belt <= STREAMING_DISTANCE_M
+            distance_to_belt <= f64::from(STREAMING_DISTANCE_M)
         );
 
-        if distance_to_belt <= STREAMING_DISTANCE_M {
+        if distance_to_belt <= f64::from(STREAMING_DISTANCE_M) {
             // Compute cell size for this belt
             let cell_size = compute_cell_size(belt.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
 
@@ -239,8 +240,8 @@ pub fn cell_streaming_system(
             let cell_size = compute_cell_size(field.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
 
             // Find the cell index for the player's position relative to the field center
-            let field_center = field_pos;
-            let player_cell = cell_index(player_local_pos, field_center, cell_size);
+            let field_center = DVec3::from(field_pos);
+            let player_cell = cell_index(DVec3::from(player_local_pos), field_center, cell_size);
 
             // Load 3x3x3 cells around player's cell
             for dx in -1..=1 {
@@ -297,19 +298,20 @@ pub fn cell_streaming_system(
                 );
                 continue;
             };
-            let parent_abs_pos = floating_origin.to_absolute(parent_transform.translation());
+            let parent_abs_pos =
+                floating_origin.to_absolute(DVec3::from(parent_transform.translation()));
 
             // Compute cell size and cell center
             let cell_size = compute_cell_size(belt.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
             let belt_center = parent_abs_pos;
             let cell_center_local = floating_origin.to_local(
                 belt_center
-                    + Vec3::new(
-                        cell_index.0 as f32 * cell_size,
-                        cell_index.1 as f32 * cell_size,
-                        cell_index.2 as f32 * cell_size,
+                    + DVec3::new(
+                        cell_index.0 as f64 * f64::from(cell_size),
+                        cell_index.1 as f64 * f64::from(cell_size),
+                        cell_index.2 as f64 * f64::from(cell_size),
                     )
-                    + Vec3::splat(cell_size * 0.5),
+                    + DVec3::splat(f64::from(cell_size) * 0.5),
             );
 
             // Build cell params
@@ -348,7 +350,7 @@ pub fn cell_streaming_system(
             let cell_entity = commands
                 .spawn((
                     Name::new(format!("Cell: {belt_id} cell {cell_index:?}")),
-                    Transform::from_translation(cell_center_local),
+                    Transform::from_translation(cell_center_local.as_vec3()),
                     Cell {
                         parent_id: belt_id.clone(),
                         cell_type: *cell_type,
@@ -424,15 +426,15 @@ pub fn cell_streaming_system(
 
             // Compute cell size and cell center
             let cell_size = compute_cell_size(field.mean_spacing, TARGET_ASTEROIDS_PER_CELL);
-            let field_center = field_transform.translation();
+            let field_center = DVec3::from(field_transform.translation());
             let cell_center_local = floating_origin.to_local(
                 field_center
-                    + Vec3::new(
-                        cell_index.0 as f32 * cell_size,
-                        cell_index.1 as f32 * cell_size,
-                        cell_index.2 as f32 * cell_size,
+                    + DVec3::new(
+                        cell_index.0 as f64 * f64::from(cell_size),
+                        cell_index.1 as f64 * f64::from(cell_size),
+                        cell_index.2 as f64 * f64::from(cell_size),
                     )
-                    + Vec3::splat(cell_size * 0.5),
+                    + DVec3::splat(f64::from(cell_size) * 0.5),
             );
 
             // Build cell params
@@ -471,7 +473,7 @@ pub fn cell_streaming_system(
             let cell_entity = commands
                 .spawn((
                     Name::new(format!("Cell: {field_id} cell {cell_index:?}")),
-                    Transform::from_translation(cell_center_local),
+                    Transform::from_translation(cell_center_local.as_vec3()),
                     Cell {
                         parent_id: field_id.clone(),
                         cell_type: *cell_type,
@@ -535,7 +537,7 @@ fn build_cell_params(
     cell_type: CellType,
     cell_index: (i64, i64, i64),
     cell_size: f32,
-    cell_center: Vec3,
+    cell_center: DVec3,
     simulation_time: f32,
     detail_level: f32,
 ) -> CellParams {
@@ -591,7 +593,7 @@ fn build_cell_params_field(
     cell_type: CellType,
     cell_index: (i64, i64, i64),
     cell_size: f32,
-    cell_center: Vec3,
+    cell_center: DVec3,
     simulation_time: f32,
     detail_level: f32,
 ) -> CellParams {
@@ -716,7 +718,7 @@ fn spawn_generated_asteroid(
     _asset_server: &Res<'_, AssetServer>,
     asteroid: GeneratedAsteroid,
     parent: Entity,
-    relative_position: Vec3,
+    relative_position: DVec3,
     parent_name: &str,
     parent_type: &str,
 ) -> Entity {
@@ -750,7 +752,7 @@ fn spawn_generated_asteroid(
 
     let mut entity_commands = commands.spawn((
         Name::new(format!("Asteroid: {entity_id}")),
-        Transform::from_translation(relative_position)
+        Transform::from_translation(relative_position.as_vec3())
             .with_rotation(asteroid.rotation)
             .with_scale(Vec3::splat(asteroid.radius / template_radius)),
         RigidBody::new(asteroid.mass, 1.0),

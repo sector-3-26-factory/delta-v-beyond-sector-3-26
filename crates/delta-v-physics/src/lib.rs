@@ -79,6 +79,7 @@ pub use systems::PhysicsSet;
 
 use bevy::prelude::*;
 use delta_v_core::{AppState, FloatingOrigin, FloatingOriginConfig, WorldSpawnSet};
+use delta_v_types::spatial::{DVec3, to_f32};
 use floating_origin_systems::check_and_recenter_origin_system;
 use systems::{
     clear_accumulators_system, gravity_system, integrate_angular_velocity_system,
@@ -498,13 +499,15 @@ pub fn check_collision(
             CollisionShapeType::Sphere { radius: r_a },
             CollisionShapeType::Sphere { radius: r_b },
         ) => {
-            let delta = pos_b - pos_a;
+            let pos_a_f64 = DVec3::from(pos_a);
+
+            let delta = DVec3::from(pos_b) - pos_a_f64;
             let distance = delta.length();
             let sum_radii = r_a + r_b;
-            if distance < sum_radii && distance > f32::EPSILON {
-                let normal = delta / distance;
-                Some((normal, sum_radii - distance))
-            } else if distance < f32::EPSILON {
+            if distance < f64::from(sum_radii) && distance > 0.0 {
+                let normal = (delta / distance).as_vec3();
+                Some((normal, to_f32(f64::from(sum_radii) - distance)))
+            } else if distance <= 0.0 {
                 // Centers coincide; use arbitrary normal
                 Some((Vec3::Z, sum_radii))
             } else {
@@ -532,46 +535,46 @@ pub fn check_collision(
             // Rotate the sphere centre into the box's own frame. There the box is
             // axis-aligned, so the clamp below measures the true distance from the
             // sphere centre to the oriented box surface.
-            let local = box_rotation.inverse() * (sphere_pos - box_pos);
-            let closest = Vec3::new(
-                local.x.clamp(-he.x, he.x),
-                local.y.clamp(-he.y, he.y),
-                local.z.clamp(-he.z, he.z),
+            let local = DVec3::from(box_rotation.inverse() * (sphere_pos - box_pos));
+            let closest = DVec3::new(
+                local.x.clamp(-f64::from(he.x), f64::from(he.x)),
+                local.y.clamp(-f64::from(he.y), f64::from(he.y)),
+                local.z.clamp(-f64::from(he.z), f64::from(he.z)),
             );
 
             let diff = local - closest;
             let dist_sq = diff.length_squared();
 
-            if dist_sq >= radius * radius {
+            if dist_sq >= (f64::from(*radius)) * (f64::from(*radius)) {
                 return None;
             }
 
-            let dist = dist_sq.sqrt();
+            let dist = dist_sq.sqrt(); // f64
 
             // Calculate penetration depth
-            let penetration = if dist > f32::EPSILON {
+            let penetration: f32 = if dist > 0.0 {
                 // Sphere is outside the box
-                *radius - dist
+                to_f32(f64::from(*radius) - dist)
             } else {
                 // Sphere center is inside the box
                 // Find the distance to the nearest face
-                let dx = he.x - local.x.abs();
-                let dy = he.y - local.y.abs();
-                let dz = he.z - local.z.abs();
+                let dx = f64::from(he.x) - local.x.abs();
+                let dy = f64::from(he.y) - local.y.abs();
+                let dz = f64::from(he.z) - local.z.abs();
                 let min_dist = dx.min(dy).min(dz);
-                min_dist + *radius
+                to_f32(min_dist + f64::from(*radius))
             };
 
             // Calculate normal direction, in the box's local frame
-            let local_normal = if dist > f32::EPSILON {
+            let local_normal = if dist > 0.0 {
                 // Sphere is outside: normal points from box surface to sphere center
-                diff / dist
+                (diff / dist).as_vec3()
             } else {
                 // Sphere center is inside the box
                 // Find which face is closest and point outward
-                let dx = he.x - local.x.abs();
-                let dy = he.y - local.y.abs();
-                let dz = he.z - local.z.abs();
+                let dx = f64::from(he.x) - local.x.abs();
+                let dy = f64::from(he.y) - local.y.abs();
+                let dz = f64::from(he.z) - local.z.abs();
 
                 if dx <= dy && dx <= dz {
                     // Closest to x face
@@ -603,15 +606,17 @@ pub fn check_collision(
         }
         // ConvexHull not yet implemented; fall back to sphere approximation
         _ => {
-            let delta = pos_b - pos_a;
+            let pos_a_f64 = DVec3::from(pos_a);
+
+            let delta = DVec3::from(pos_b) - pos_a_f64;
             let distance = delta.length();
             let radius_a = get_collision_radius(shape_a);
             let radius_b = get_collision_radius(shape_b);
             let sum_radii = radius_a + radius_b;
 
-            if distance < sum_radii && distance > f32::EPSILON {
-                let normal = delta / distance;
-                Some((normal, sum_radii - distance))
+            if distance < f64::from(sum_radii) && distance > 0.0 {
+                let normal = (delta / distance).as_vec3();
+                Some((normal, to_f32(f64::from(sum_radii) - distance)))
             } else {
                 None
             }
@@ -669,10 +674,12 @@ fn oriented_box_overlap(
 ) -> Option<(Vec3, f32)> {
     let axes_a = BoxAxes::from_rotation(rotation_a);
     let axes_b = BoxAxes::from_rotation(rotation_b);
-    let delta = pos_b - pos_a;
+    let pos_a_f64 = DVec3::from(pos_a);
+
+    let delta = DVec3::from(pos_b) - pos_a_f64;
 
     // Deepest overlap seen so far, as (depth, axis).
-    let mut deepest: Option<(f32, Vec3)> = None;
+    let mut deepest: Option<(f64, Vec3)> = None;
 
     // Six face normals.
     for axis in [axes_a.x, axes_a.y, axes_a.z, axes_b.x, axes_b.y, axes_b.z] {
@@ -712,8 +719,12 @@ fn oriented_box_overlap(
 
     let (depth, axis) = deepest?;
     // `delta` runs from A to B, so orient the axis the same way.
-    let normal = if delta.dot(axis) < 0.0 { -axis } else { axis };
-    Some((normal, depth))
+    let normal = if delta.dot(DVec3::from(axis)) < 0.0 {
+        -axis
+    } else {
+        axis
+    };
+    Some((normal, to_f32(depth)))
 }
 
 /// Tests one candidate separating axis and records it when it is the deepest yet.
@@ -725,12 +736,12 @@ fn consider_separating_axis(
     half_extents_a: Vec3,
     axes_b: &BoxAxes,
     half_extents_b: Vec3,
-    delta: Vec3,
-    deepest: &mut Option<(f32, Vec3)>,
+    delta: DVec3,
+    deepest: &mut Option<(f64, Vec3)>,
 ) -> bool {
     let reach = axes_a.projection_radius(half_extents_a, axis)
         + axes_b.projection_radius(half_extents_b, axis);
-    let overlap = reach - delta.dot(axis).abs();
+    let overlap = f64::from(reach) - delta.dot(DVec3::from(axis)).abs();
 
     if overlap <= 0.0 {
         return false;
@@ -865,20 +876,22 @@ pub fn collision_response_system(
                 // The offset is local to the body: rotate it into world space before
                 // adding it to the translation, and rotate it back afterwards.
                 let local_offset = transform_a.rotation * shape_a.offset;
-                let pos_a = transform_a.translation + local_offset;
+                let pos_a = DVec3::from(transform_a.translation) + DVec3::from(local_offset);
                 // Normal points from A to B, so move A in opposite direction (away from B)
-                let corrected_pos = pos_a - normal * correction_magnitude * inv_mass_a;
-                transform_a.translation = corrected_pos - local_offset;
+                let correction_vec = DVec3::from(normal * correction_magnitude * inv_mass_a);
+                let corrected_pos = pos_a - correction_vec;
+                transform_a.translation = (corrected_pos - DVec3::from(local_offset)).as_vec3();
             }
             if let Ok(shape_b) = shapes.get(response.other)
                 && !response.other_is_static
                 && let Ok((_, mut transform_b)) = all_bodies.get_mut(response.other)
             {
                 let local_offset = transform_b.rotation * shape_b.offset;
-                let pos_b = transform_b.translation + local_offset;
+                let pos_b = DVec3::from(transform_b.translation) + DVec3::from(local_offset);
                 // Move B in the direction of the normal (away from A)
-                let corrected_pos = pos_b + normal * correction_magnitude * inv_mass_b;
-                transform_b.translation = corrected_pos - local_offset;
+                let correction_vec = DVec3::from(normal * correction_magnitude * inv_mass_b);
+                let corrected_pos = pos_b + correction_vec;
+                transform_b.translation = (corrected_pos - DVec3::from(local_offset)).as_vec3();
             }
         }
 

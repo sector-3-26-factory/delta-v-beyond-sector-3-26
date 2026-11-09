@@ -26,7 +26,7 @@ use serde::Deserialize;
 
 use crate::collision::CollisionShapeData;
 use crate::physics::PhysicalQuantityJson;
-use crate::spatial::{BoundingBox, BoundingBoxJson};
+use crate::spatial::{BoundingBox, BoundingBoxJson, to_f32};
 
 /// RGB color for light sources.
 ///
@@ -167,10 +167,10 @@ impl From<SunTemplateJson> for SunTemplate {
             collision_shape: json.collision_shape.into(),
             bounding_box: json.bounding_box.into(),
             is_gravity_source: json.is_gravity_source,
-            rotation_period: json.rotation_period.map(|p| p.to_seconds()),
+            rotation_period: json.rotation_period.map(|p| to_f32(p.to_seconds())),
             light_intensity: json.light_intensity,
             light_color: json.light_color,
-            light_range: json.light_range.to_meters(),
+            light_range: to_f32(json.light_range.to_meters()),
         }
     }
 }
@@ -300,7 +300,7 @@ impl From<AsteroidBeltTemplateJson> for AsteroidBeltTemplate {
         Self {
             entity_type: json.entity_type,
             meshes: json.meshes,
-            density: json.density.to_kilograms_per_cubic_meter(),
+            density: to_f32(json.density.to_kilograms_per_cubic_meter()),
         }
     }
 }
@@ -340,7 +340,7 @@ impl From<AsteroidFieldTemplateJson> for AsteroidFieldTemplate {
         Self {
             entity_type: json.entity_type,
             meshes: json.meshes,
-            density: json.density.to_kilograms_per_cubic_meter(),
+            density: to_f32(json.density.to_kilograms_per_cubic_meter()),
         }
     }
 }

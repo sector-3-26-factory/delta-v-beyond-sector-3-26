@@ -24,6 +24,7 @@ use crate::belt_field_generation::{
     CellParams, CellType, GeneratedAsteroid, SizeDistributionEntry, separate_overlaps,
 };
 use bevy::prelude::*;
+use delta_v_types::spatial::DVec3;
 use delta_v_types::{AsteroidBeltTemplate, CollisionShapeData, CollisionShapeType};
 
 #[test]
@@ -31,7 +32,7 @@ fn test_separate_overlaps() {
     let mut asteroids = vec![
         GeneratedAsteroid {
             stable_id: 1,
-            position: Vec3::new(0.0, 0.0, 0.0),
+            position: DVec3::new(0.0, 0.0, 0.0),
             rotation: Quat::IDENTITY,
             radius: 1000.0,
             mass: 1e10,
@@ -49,7 +50,7 @@ fn test_separate_overlaps() {
         },
         GeneratedAsteroid {
             stable_id: 2,
-            position: Vec3::new(500.0, 0.0, 0.0), // Overlapping (distance 500 < 2000)
+            position: DVec3::new(500.0, 0.0, 0.0), // Overlapping (distance 500 < 2000)
             rotation: Quat::IDENTITY,
             radius: 1000.0,
             mass: 1e10,
@@ -88,7 +89,7 @@ fn test_generate_cell_deterministic() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size: 1000.0,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string(), "mesh_2".to_string()],
@@ -139,7 +140,7 @@ fn test_generate_cell_asteroids_within_cell() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string(), "mesh_2".to_string()],
@@ -170,17 +171,17 @@ fn test_generate_cell_asteroids_within_cell() {
     for asteroid in &asteroids {
         let rel = asteroid.position - params.cell_center;
         assert!(
-            rel.x.abs() <= half + 1.0,
+            rel.x.abs() <= f64::from(half + 1.0),
             "asteroid x={} outside cell bounds",
             rel.x
         );
         assert!(
-            rel.y.abs() <= half + 1.0,
+            rel.y.abs() <= f64::from(half + 1.0),
             "asteroid y={} outside cell bounds",
             rel.y
         );
         assert!(
-            rel.z.abs() <= half + 1.0,
+            rel.z.abs() <= f64::from(half + 1.0),
             "asteroid z={} outside cell bounds",
             rel.z
         );
@@ -194,7 +195,7 @@ fn test_mass_verification() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size: 1000.0,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string(), "mesh_2".to_string()],
@@ -248,7 +249,7 @@ fn test_generated_sector_has_no_overlaps_after_separation() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size: 1000.0,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string(), "mesh_2".to_string()],
@@ -284,7 +285,7 @@ fn test_generated_sector_has_no_overlaps_after_separation() {
             let distance = (ai.position - aj.position).length();
             let min_distance = ai.radius + aj.radius;
             assert!(
-                distance >= min_distance - 1.0,
+                distance >= f64::from(min_distance) - 1.0,
                 "Asteroids {} and {} overlap: distance {:.3} < min {:.3}",
                 ai.stable_id,
                 aj.stable_id,

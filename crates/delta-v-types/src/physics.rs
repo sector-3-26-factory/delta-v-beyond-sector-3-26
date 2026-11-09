@@ -12,7 +12,7 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize, Clone)]
 pub struct PhysicalQuantityJson {
     /// Numeric magnitude.
-    pub value: f32,
+    pub value: f64,
     /// Unit identifier (e.g. "kg", "N", "N⋅m"). Validated by schema.
     pub unit: String,
 }
@@ -20,7 +20,7 @@ pub struct PhysicalQuantityJson {
 impl PhysicalQuantityJson {
     /// Returns the numeric value.
     #[must_use]
-    pub const fn value(&self) -> f32 {
+    pub const fn value(&self) -> f64 {
         self.value
     }
 
@@ -37,7 +37,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid length unit (m, km, Mm, Gm, AU, ly, pc, kpc, Mpc).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_meters(&self) -> f32 {
+    pub fn to_meters(&self) -> f64 {
         let conversion_factor = match self.unit.as_str() {
             "m" => 1.0,
             "km" => 1e3,
@@ -60,7 +60,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid mass unit (kg, t, `M_earth`, `M_sun`).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_kilograms(&self) -> f32 {
+    pub fn to_kilograms(&self) -> f64 {
         let conversion_factor = match self.unit.as_str() {
             "kg" => 1.0,
             "t" => 1e3,
@@ -78,7 +78,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid time unit (s, min, h, d, a).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_seconds(&self) -> f32 {
+    pub fn to_seconds(&self) -> f64 {
         let conversion_factor = match self.unit.as_str() {
             "s" => 1.0,
             "min" => 60.0,
@@ -97,7 +97,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid angle unit (rad, deg).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_radians(&self) -> f32 {
+    pub fn to_radians(&self) -> f64 {
         match self.unit.as_str() {
             "rad" => self.value,
             "deg" => self.value.to_radians(),
@@ -112,7 +112,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid force unit (N, kN, MN).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_newtons(&self) -> f32 {
+    pub fn to_newtons(&self) -> f64 {
         let conversion_factor = match self.unit.as_str() {
             "N" => 1.0,
             "kN" => 1e3,
@@ -129,7 +129,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid torque unit (N⋅m).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_newton_meters(&self) -> f32 {
+    pub fn to_newton_meters(&self) -> f64 {
         // Torque is always in N⋅m per the schema - no conversion needed
         // but we validate the unit for consistency
         match self.unit.as_str() {
@@ -145,7 +145,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid velocity unit (m/s, km/s).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_meters_per_second(&self) -> f32 {
+    pub fn to_meters_per_second(&self) -> f64 {
         let conversion_factor = match self.unit.as_str() {
             "m/s" => 1.0,
             "km/s" => 1e3,
@@ -161,7 +161,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid acceleration unit (m/s²).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_meters_per_second_squared(&self) -> f32 {
+    pub fn to_meters_per_second_squared(&self) -> f64 {
         // Acceleration is always in m/s² per the schema - no conversion needed
         // but we validate the unit for consistency
         match self.unit.as_str() {
@@ -177,7 +177,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid frequency unit (Hz).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_hertz(&self) -> f32 {
+    pub fn to_hertz(&self) -> f64 {
         // Frequency is always in Hz per the schema - no conversion needed
         // but we validate the unit for consistency
         match self.unit.as_str() {
@@ -193,7 +193,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid damage unit (hp).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_hit_points(&self) -> f32 {
+    pub fn to_hit_points(&self) -> f64 {
         // Damage is always in hp per the schema - no conversion needed
         // but we validate the unit for consistency
         match self.unit.as_str() {
@@ -209,7 +209,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not "dimensionless".
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_dimensionless(&self) -> f32 {
+    pub fn to_dimensionless(&self) -> f64 {
         // Dimensionless is always dimensionless - no conversion needed
         // but we validate the unit for consistency
         match self.unit.as_str() {
@@ -225,7 +225,7 @@ impl PhysicalQuantityJson {
     /// Panics if the unit is not a valid density unit (kg/m³).
     #[allow(clippy::panic)] // INVARIANT: unit is validated by JSON schema (ADR-0008, ADR-0013)
     #[must_use]
-    pub fn to_kilograms_per_cubic_meter(&self) -> f32 {
+    pub fn to_kilograms_per_cubic_meter(&self) -> f64 {
         // Density is always in kg/m³ per the schema - no conversion needed
         // but we validate the unit for consistency
         match self.unit.as_str() {

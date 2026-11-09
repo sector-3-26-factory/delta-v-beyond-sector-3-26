@@ -25,6 +25,7 @@ use crate::celestial::{Moon, OrbitalBody, Planet, Sun};
 use crate::constants::GRAVITATIONAL_CONSTANT;
 use crate::rigid_body::{MassSource, RigidBody};
 use bevy::prelude::*;
+use delta_v_types::spatial::{DVec3, to_f32};
 
 /// System set for physics integration, allowing ordered execution.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -86,10 +87,10 @@ pub fn gravity_system(
     >,
 ) {
     // Collect celestial sources with their SOI radii
-    let mut sources: Vec<(Entity, Vec3, f32, f32)> = Vec::new(); // (entity, position, mass, soi_radius)
+    let mut sources: Vec<(Entity, DVec3, f32, f32)> = Vec::new(); // (entity, position, mass, soi_radius)
 
     for (entity, body, transform, orbital) in &celestial_sources {
-        let source_pos = transform.translation;
+        let source_pos = DVec3::from(transform.translation);
         let source_mass = body.mass;
 
         // Compute SOI radius: r_soi = a * (m/M)^(2/5)
@@ -120,11 +121,11 @@ pub fn gravity_system(
         let Ok((_, mut body, transform)) = dynamic_bodies.get_mut(*body_id) else {
             continue;
         };
-        let body_pos = transform.translation;
+        let body_pos = DVec3::from(transform.translation);
 
         // Find which SOI this body is in
-        let mut soi_parent: Option<(Vec3, f32)> = None; // (parent_position, parent_mass)
-        let mut min_soi_ratio = f32::INFINITY;
+        let mut soi_parent: Option<(DVec3, f32)> = None; // (parent_position, parent_mass)
+        let mut min_soi_ratio = f64::INFINITY;
 
         for (_source_entity, source_pos, source_mass, soi_radius) in &sources {
             let delta = *source_pos - body_pos;
@@ -132,9 +133,9 @@ pub fn gravity_system(
             let dist = dist_sq.sqrt();
 
             // Check if body is within this source's SOI
-            if dist < *soi_radius {
+            if dist < f64::from(*soi_radius) {
                 // Use distance/SOI ratio to find the "most dominant" SOI (closest to center of its SOI)
-                let soi_ratio = dist / *soi_radius;
+                let soi_ratio = dist / f64::from(*soi_radius);
                 if soi_ratio < min_soi_ratio {
                     min_soi_ratio = soi_ratio;
                     soi_parent = Some((*source_pos, *source_mass));
@@ -144,16 +145,19 @@ pub fn gravity_system(
 
         // Also check temporary attractors
         for (_, attractor_body, attractor_transform, attractor) in &attractors {
-            let delta = attractor_transform.translation - body_pos;
+            let attractor_pos = DVec3::from(attractor_transform.translation);
+            let delta = attractor_pos - body_pos;
             let dist_sq = delta.length_squared();
             let dist = dist_sq.sqrt();
 
-            if dist < attractor.radius && dist > f32::EPSILON {
+            if dist < f64::from(attractor.radius) && dist > 0.0 {
                 // Attractor overrides or adds to SOI gravity
                 let force_magnitude =
-                    GRAVITATIONAL_CONSTANT * attractor_body.mass * body.mass / dist_sq;
+                    GRAVITATIONAL_CONSTANT * attractor_body.mass * body.mass / to_f32(dist_sq);
                 let force_direction = delta / dist;
-                let force = force_direction * force_magnitude * attractor.strength_multiplier;
+                let force = (force_direction
+                    * f64::from(force_magnitude * attractor.strength_multiplier))
+                .as_vec3();
                 body.apply_force(force);
             }
         }
@@ -163,11 +167,12 @@ pub fn gravity_system(
             let delta = parent_pos - body_pos;
             let dist_sq = delta.length_squared();
 
-            if dist_sq > f32::EPSILON {
+            if dist_sq > 0.0 {
                 let dist = dist_sq.sqrt();
-                let force_magnitude = GRAVITATIONAL_CONSTANT * parent_mass * body.mass / dist_sq;
+                let force_magnitude =
+                    GRAVITATIONAL_CONSTANT * parent_mass * body.mass / to_f32(dist_sq);
                 let force_direction = delta / dist;
-                let force = force_direction * force_magnitude;
+                let force = force_direction.as_vec3() * force_magnitude;
                 body.apply_force(force);
             }
         }
@@ -285,8 +290,9 @@ pub fn integrate_position_system(
     let delta_time = time.delta().as_secs_f32();
 
     for (body, mut transform) in &mut bodies {
-        // Linear integration: p += v * dt
-        transform.translation += body.velocity * delta_time;
+        // Linear integration: p += v * dt (f64 arithmetic per ADR-0062)
+        let pos = DVec3::from(transform.translation) + DVec3::from(body.velocity * delta_time);
+        transform.translation = pos.as_vec3();
 
         // Angular integration: rotate by omega * dt (using axis-angle representation)
         let rotation_angle = body.angular_velocity.length() * delta_time;
@@ -363,7 +369,7 @@ pub fn orbital_motion_system(
 
     // Pre-compute all parent positions to avoid holding the immutable borrow
     // while we need mutable access later
-    let mut parent_positions: Vec<(Entity, Vec3)> = Vec::new();
+    let mut parent_positions: Vec<(Entity, DVec3)> = Vec::new();
     for (entity, parent_id, distance, period, inclination, initial_angle) in &orbital_data {
         // Get parent position. All potential parents (Sun, Planet, Moon) are included in the query,
         // so we get their actual position after floating origin recentering and orbital motion.
@@ -371,7 +377,7 @@ pub fn orbital_motion_system(
         let Ok(parent_transform) = parents.get(*parent_id) else {
             continue;
         };
-        let parent_pos = parent_transform.translation;
+        let parent_pos = DVec3::from(parent_transform.translation);
 
         // Compute current angle: initial + (elapsed / period) * TAU
         // This gives us the angle in radians around the orbital circle
@@ -383,7 +389,12 @@ pub fn orbital_motion_system(
         let z_offset = distance * angle.sin();
         let y_offset = distance * inclination.sin() * angle.sin();
 
-        let new_pos = parent_pos + Vec3::new(x_offset, y_offset, z_offset);
+        let new_pos = parent_pos
+            + DVec3::new(
+                f64::from(x_offset),
+                f64::from(y_offset),
+                f64::from(z_offset),
+            );
         parent_positions.push((*entity, new_pos));
     }
 
@@ -391,7 +402,7 @@ pub fn orbital_motion_system(
     let mut transforms = transform_set.p1();
     for (entity, new_pos) in parent_positions {
         if let Ok(mut transform) = transforms.get_mut(entity) {
-            transform.translation = new_pos;
+            transform.translation = new_pos.as_vec3();
         }
     }
 }

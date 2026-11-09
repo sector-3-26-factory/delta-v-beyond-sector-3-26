@@ -5,6 +5,7 @@
 use serde::Deserialize;
 
 use crate::physics::PhysicalQuantityJson;
+use crate::spatial::to_f32;
 
 /// Weapon template deserialized from weapon definition JSON.
 ///
@@ -41,7 +42,7 @@ impl From<WeaponTemplateJson> for WeaponTemplate {
         Self {
             weapon_type: json.weapon_type,
             projectile_template: json.projectile_template,
-            fire_rate: json.fire_rate.to_hertz(),
+            fire_rate: to_f32(json.fire_rate.to_hertz()),
         }
     }
 }
@@ -82,10 +83,10 @@ pub struct ProjectileDefinition {
 impl From<ProjectileDefinitionJson> for ProjectileDefinition {
     fn from(json: ProjectileDefinitionJson) -> Self {
         Self {
-            speed: json.speed.to_meters_per_second(),
-            damage: json.damage.to_hit_points(),
-            lifetime: json.lifetime.to_seconds(),
-            radius: json.radius.to_meters(),
+            speed: to_f32(json.speed.to_meters_per_second()),
+            damage: to_f32(json.damage.to_hit_points()),
+            lifetime: to_f32(json.lifetime.to_seconds()),
+            radius: to_f32(json.radius.to_meters()),
         }
     }
 }

@@ -86,8 +86,8 @@ pub use ship_templates::{
     StaticShipTemplate, StaticShipTemplateJson,
 };
 pub use spatial::{
-    BoundingBox, BoundingBoxJson, QuatJson, Vec3, Vec3Json, compute_debug_axis_length,
-    scale_bounding_box,
+    BoundingBox, BoundingBoxJson, DVec3, QuatJson, Vec3, Vec3Json, compute_debug_axis_length,
+    scale_bounding_box, to_f32,
 };
 pub use weapons::{
     ProjectileDefinition, ProjectileDefinitionJson, WeaponTemplate, WeaponTemplateJson,

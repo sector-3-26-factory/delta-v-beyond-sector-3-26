@@ -15,7 +15,7 @@ use crate::collision::{CollisionShapeData, CollisionShapeJson};
 use crate::physics::PhysicalQuantityJson;
 use crate::propulsion::ShipPropulsionTemplate;
 use crate::spatial::Vec3Json;
-use crate::spatial::{BoundingBox, BoundingBoxJson, Vec3};
+use crate::spatial::{BoundingBox, BoundingBoxJson, Vec3, to_f32};
 
 // ============================================================================
 // Camera Types
@@ -249,7 +249,7 @@ impl From<ShipTemplateJson> for ShipTemplate {
             bounding_box: json.bounding_box.into(),
             collision_shape: json.collision_shape.into(),
             weapons: json.weapons,
-            health: json.health.to_hit_points(),
+            health: to_f32(json.health.to_hit_points()),
             max_weapons_count: json.max_weapons_count,
             max_propulsions_count: json.max_propulsions_count,
         }
@@ -329,7 +329,7 @@ impl From<PlayerShipTemplateJson> for PlayerShipTemplate {
             bounding_box: json.bounding_box.into(),
             collision_shape: json.collision_shape.into(),
             weapons: json.weapons,
-            health: json.health.to_hit_points(),
+            health: to_f32(json.health.to_hit_points()),
             cockpit: json.cockpit,
             max_weapons_count: json.max_weapons_count,
             max_propulsions_count: json.max_propulsions_count,
@@ -400,7 +400,7 @@ impl From<AiShipTemplateJson> for AiShipTemplate {
     fn from(json: AiShipTemplateJson) -> Self {
         Self {
             inertia_scale: json.inertia_scale,
-            health: json.health.to_hit_points(),
+            health: to_f32(json.health.to_hit_points()),
             collision_shape: json.collision_shape.into(),
             bounding_box: json.bounding_box.into(),
             weapons: json.weapons,
@@ -471,7 +471,7 @@ impl From<StaticShipTemplateJson> for StaticShipTemplate {
     fn from(json: StaticShipTemplateJson) -> Self {
         Self {
             inertia_scale: json.inertia_scale,
-            health: json.health.to_hit_points(),
+            health: to_f32(json.health.to_hit_points()),
             collision_shape: json.collision_shape.into(),
             bounding_box: json.bounding_box.into(),
             weapons: json.weapons,

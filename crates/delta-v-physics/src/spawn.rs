@@ -94,7 +94,7 @@ pub fn spawn_sun(
         let sun_entity = commands
             .spawn((
                 Name::new(format!("Sun: {entity_id}")),
-                Transform::from_translation(spawn.position)
+                Transform::from_translation(spawn.position.as_vec3())
                     .with_rotation(spawn.rotation)
                     .with_scale(spawn.scale),
                 RigidBody::new(mass, 1.0),
@@ -264,7 +264,7 @@ pub fn spawn_planet(
 
         let mut entity_commands = commands.spawn((
             Name::new(format!("Planet: {entity_id}")),
-            Transform::from_translation(spawn.position)
+            Transform::from_translation(spawn.position.as_vec3())
                 .with_rotation(spawn.rotation)
                 .with_scale(spawn.scale),
             RigidBody::new(mass, 1.0),
@@ -419,7 +419,7 @@ pub fn spawn_asteroid(
 
         let mut entity_commands = commands.spawn((
             Name::new(format!("Asteroid: {entity_id}")),
-            Transform::from_translation(spawn.position)
+            Transform::from_translation(spawn.position.as_vec3())
                 .with_rotation(spawn.rotation)
                 .with_scale(spawn.scale),
             RigidBody::new(mass, 1.0), // inertia_scale = 1.0 for sphere
@@ -563,7 +563,7 @@ pub fn spawn_moon(
 
         let mut entity_commands = commands.spawn((
             Name::new(format!("Moon: {entity_id}")),
-            Transform::from_translation(spawn.position)
+            Transform::from_translation(spawn.position.as_vec3())
                 .with_rotation(spawn.rotation)
                 .with_scale(spawn.scale),
             RigidBody::new(mass, 1.0),

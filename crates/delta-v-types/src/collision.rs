@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::physics::PhysicalQuantityJson;
 use crate::spatial::Vec3Json;
+use crate::spatial::to_f32;
 
 /// Collision layers for categorizing entities.
 ///
@@ -182,10 +183,11 @@ impl From<CollisionShapeJson> for CollisionShapeData {
     // INVARIANT: radius and half_extents are required by schema and validated by delta-v-json (ADR-0013)
     fn from(json: CollisionShapeJson) -> Self {
         let shape_type = if json.is_sphere() {
-            let radius = json
-                .radius
-                .expect("sphere shape must have radius")
-                .to_meters();
+            let radius = to_f32(
+                json.radius
+                    .expect("sphere shape must have radius")
+                    .to_meters(),
+            );
             CollisionShapeType::Sphere { radius }
         } else if json.is_box() {
             let half_extents =

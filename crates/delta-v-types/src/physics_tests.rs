@@ -38,7 +38,7 @@ fn test_to_meters_from_meters() {
         value: 10.0,
         unit: "m".to_string(),
     };
-    assert!((q.to_meters() - 10.0).abs() < f32::EPSILON);
+    assert!((q.to_meters() - 10.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn test_to_meters_from_kilometers() {
         value: 1.0,
         unit: "km".to_string(),
     };
-    assert!((q.to_meters() - 1000.0).abs() < f32::EPSILON);
+    assert!((q.to_meters() - 1000.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn test_to_kilograms_from_kilograms() {
         value: 1000.0,
         unit: "kg".to_string(),
     };
-    assert!((q.to_kilograms() - 1000.0).abs() < f32::EPSILON);
+    assert!((q.to_kilograms() - 1000.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn test_to_kilograms_from_t() {
         value: 1.0,
         unit: "t".to_string(),
     };
-    assert!((q.to_kilograms() - 1000.0).abs() < f32::EPSILON);
+    assert!((q.to_kilograms() - 1000.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn test_to_seconds_from_seconds() {
         value: 60.0,
         unit: "s".to_string(),
     };
-    assert!((q.to_seconds() - 60.0).abs() < f32::EPSILON);
+    assert!((q.to_seconds() - 60.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn test_to_seconds_from_minutes() {
         value: 1.0,
         unit: "min".to_string(),
     };
-    assert!((q.to_seconds() - 60.0).abs() < f32::EPSILON);
+    assert!((q.to_seconds() - 60.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -102,16 +102,16 @@ fn test_to_seconds_from_hours() {
         value: 1.0,
         unit: "h".to_string(),
     };
-    assert!((q.to_seconds() - 3600.0).abs() < f32::EPSILON);
+    assert!((q.to_seconds() - 3600.0).abs() < f64::EPSILON);
 }
 
 #[test]
 fn test_to_radians_from_radians() {
     let q = PhysicalQuantityJson {
-        value: std::f32::consts::PI,
+        value: std::f64::consts::PI,
         unit: "rad".to_string(),
     };
-    assert!((q.to_radians() - std::f32::consts::PI).abs() < f32::EPSILON);
+    assert!((q.to_radians() - std::f64::consts::PI).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn test_to_radians_from_degrees() {
         value: 180.0,
         unit: "deg".to_string(),
     };
-    let expected = std::f32::consts::PI;
+    let expected = std::f64::consts::PI;
     assert!((q.to_radians() - expected).abs() < 0.001);
 }
 
@@ -130,7 +130,7 @@ fn test_to_newtons_from_newtons() {
         value: 1000.0,
         unit: "N".to_string(),
     };
-    assert!((q.to_newtons() - 1000.0).abs() < f32::EPSILON);
+    assert!((q.to_newtons() - 1000.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn test_to_newtons_from_kilonewtons() {
         value: 1.0,
         unit: "kN".to_string(),
     };
-    assert!((q.to_newtons() - 1000.0).abs() < f32::EPSILON);
+    assert!((q.to_newtons() - 1000.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn test_to_newton_meters_from_newton_meters() {
         value: 100.0,
         unit: "N⋅m".to_string(),
     };
-    assert!((q.to_newton_meters() - 100.0).abs() < f32::EPSILON);
+    assert!((q.to_newton_meters() - 100.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn test_to_meters_per_second_from_meters_per_second() {
         value: 100.0,
         unit: "m/s".to_string(),
     };
-    assert!((q.to_meters_per_second() - 100.0).abs() < f32::EPSILON);
+    assert!((q.to_meters_per_second() - 100.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn test_to_meters_per_second_from_kilometers_per_second() {
         value: 1.0,
         unit: "km/s".to_string(),
     };
-    assert!((q.to_meters_per_second() - 1000.0).abs() < f32::EPSILON);
+    assert!((q.to_meters_per_second() - 1000.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn test_to_meters_per_second_squared_from_meters_per_second_squared() {
         value: 9.81,
         unit: "m/s²".to_string(),
     };
-    assert!((q.to_meters_per_second_squared() - 9.81).abs() < f32::EPSILON);
+    assert!((q.to_meters_per_second_squared() - 9.81).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn test_to_hertz_from_hertz() {
         value: 10.0,
         unit: "Hz".to_string(),
     };
-    assert!((q.to_hertz() - 10.0).abs() < f32::EPSILON);
+    assert!((q.to_hertz() - 10.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn test_to_hit_points_from_hit_points() {
         value: 100.0,
         unit: "hp".to_string(),
     };
-    assert!((q.to_hit_points() - 100.0).abs() < f32::EPSILON);
+    assert!((q.to_hit_points() - 100.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -202,5 +202,5 @@ fn test_to_dimensionless_from_dimensionless() {
         value: 42.0,
         unit: "dimensionless".to_string(),
     };
-    assert!((q.to_dimensionless() - 42.0).abs() < f32::EPSILON);
+    assert!((q.to_dimensionless() - 42.0).abs() < f64::EPSILON);
 }

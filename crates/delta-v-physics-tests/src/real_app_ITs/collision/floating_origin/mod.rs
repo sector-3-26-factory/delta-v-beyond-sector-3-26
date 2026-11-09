@@ -53,8 +53,9 @@ pub fn init_registry() {
 
 fn test_floating_origin_no_recenter_below_threshold(app: &mut App) {
     use delta_v_core::{FloatingOrigin, FloatingOriginConfig, PlayerShipEntity};
+    use delta_v_types::spatial::DVec3;
 
-    app.insert_resource(FloatingOrigin::new(Vec3::ZERO));
+    app.insert_resource(FloatingOrigin::new(DVec3::ZERO));
     app.insert_resource(FloatingOriginConfig {
         recenter_threshold_m: 5_000.0,
     });
@@ -89,8 +90,9 @@ fn test_floating_origin_no_recenter_below_threshold(app: &mut App) {
 
 fn test_floating_origin_recenter_above_threshold(app: &mut App) {
     use delta_v_core::{FloatingOrigin, FloatingOriginConfig, PlayerShipEntity};
+    use delta_v_types::spatial::DVec3;
 
-    app.insert_resource(FloatingOrigin::new(Vec3::ZERO));
+    app.insert_resource(FloatingOrigin::new(DVec3::ZERO));
     app.insert_resource(FloatingOriginConfig {
         recenter_threshold_m: 5_000.0,
     });
@@ -110,7 +112,7 @@ fn test_floating_origin_recenter_above_threshold(app: &mut App) {
     let origin = app.world().get_resource::<FloatingOrigin>().unwrap();
     assert_eq!(
         origin.offset,
-        Vec3::new(6_000.0, 0.0, 0.0),
+        DVec3::new(6_000.0, 0.0, 0.0),
         "origin should be recentered to player position"
     );
 
@@ -131,8 +133,9 @@ fn test_floating_origin_recenter_above_threshold(app: &mut App) {
 
 fn test_floating_origin_accumulates_offset_with_nonzero_initial_offset(app: &mut App) {
     use delta_v_core::{FloatingOrigin, FloatingOriginConfig, PlayerShipEntity};
+    use delta_v_types::spatial::DVec3;
 
-    app.insert_resource(FloatingOrigin::new(Vec3::new(10_000.0, 0.0, 0.0)));
+    app.insert_resource(FloatingOrigin::new(DVec3::new(10_000.0, 0.0, 0.0)));
     app.insert_resource(FloatingOriginConfig {
         recenter_threshold_m: 5_000.0,
     });
@@ -152,7 +155,7 @@ fn test_floating_origin_accumulates_offset_with_nonzero_initial_offset(app: &mut
     let origin = app.world().get_resource::<FloatingOrigin>().unwrap();
     assert_eq!(
         origin.offset,
-        Vec3::new(4_000.0, 0.0, 0.0),
+        DVec3::new(4_000.0, 0.0, 0.0),
         "origin should be accumulated to player's local position"
     );
 
@@ -173,8 +176,9 @@ fn test_floating_origin_accumulates_offset_with_nonzero_initial_offset(app: &mut
 
 fn test_floating_origin_preserves_rotation_on_recenter(app: &mut App) {
     use delta_v_core::{FloatingOrigin, FloatingOriginConfig, PlayerShipEntity};
+    use delta_v_types::spatial::DVec3;
 
-    app.insert_resource(FloatingOrigin::new(Vec3::ZERO));
+    app.insert_resource(FloatingOrigin::new(DVec3::ZERO));
     app.insert_resource(FloatingOriginConfig {
         recenter_threshold_m: 5_000.0,
     });
@@ -205,8 +209,9 @@ fn test_floating_origin_preserves_rotation_on_recenter(app: &mut App) {
 
 fn test_floating_origin_preserves_scale_on_recenter(app: &mut App) {
     use delta_v_core::{FloatingOrigin, FloatingOriginConfig, PlayerShipEntity};
+    use delta_v_types::spatial::DVec3;
 
-    app.insert_resource(FloatingOrigin::new(Vec3::ZERO));
+    app.insert_resource(FloatingOrigin::new(DVec3::ZERO));
     app.insert_resource(FloatingOriginConfig {
         recenter_threshold_m: 5_000.0,
     });

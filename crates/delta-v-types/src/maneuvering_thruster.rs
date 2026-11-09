@@ -5,6 +5,7 @@
 use serde::Deserialize;
 
 use crate::physics::PhysicalQuantityJson;
+use crate::spatial::to_f32;
 
 /// Maneuvering thruster definition deserialized from thruster definition JSON.
 ///
@@ -45,8 +46,8 @@ impl From<ManeuveringThrusterDefinitionJson> for ManeuveringThrusterDefinition {
     fn from(json: ManeuveringThrusterDefinitionJson) -> Self {
         Self {
             thruster_type: json.thruster_type,
-            max_torque: json.max_torque.to_newton_meters(),
-            max_strafe_thrust: json.max_strafe_thrust.to_newtons(),
+            max_torque: to_f32(json.max_torque.to_newton_meters()),
+            max_strafe_thrust: to_f32(json.max_strafe_thrust.to_newtons()),
             rotation_ramp_ticks: json.rotation_ramp_ticks,
         }
     }

@@ -124,7 +124,7 @@ fn spawn_ship_entity(
     commands
         .spawn((
             Transform {
-                translation: event.position,
+                translation: event.position.as_vec3(),
                 rotation: event.rotation,
                 scale: event.scale,
             },

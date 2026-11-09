@@ -115,7 +115,7 @@ fn test_quat_json_to_quat_90_deg_y() {
 // BoundingBoxJson
 // ---------------------------------------------------------------------------
 
-fn pq(value: f32) -> PhysicalQuantityJson {
+fn pq(value: f64) -> PhysicalQuantityJson {
     PhysicalQuantityJson {
         value,
         unit: "m".to_string(),

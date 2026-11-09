@@ -5,6 +5,7 @@
 use serde::Deserialize;
 
 use crate::physics::PhysicalQuantityJson;
+use crate::spatial::to_f32;
 
 /// AI behavioral parameters deserialized from the ship template JSON.
 ///
@@ -58,14 +59,14 @@ pub struct AiConfig {
 impl From<AiConfigJson> for AiConfig {
     fn from(json: AiConfigJson) -> Self {
         Self {
-            aggro_range: json.aggro_range.to_meters(),
-            attack_range: json.attack_range.to_meters(),
-            leash_range: json.leash_range.to_meters(),
+            aggro_range: to_f32(json.aggro_range.to_meters()),
+            attack_range: to_f32(json.attack_range.to_meters()),
+            leash_range: to_f32(json.leash_range.to_meters()),
             // INVARIANT: flee_health_threshold is a health fraction (0-1), f64->f32
             // truncation is acceptable for this gameplay value.
             #[allow(clippy::cast_possible_truncation)]
             flee_health_threshold: json.flee_health_threshold as f32,
-            patrol_radius: json.patrol_radius.to_meters(),
+            patrol_radius: to_f32(json.patrol_radius.to_meters()),
         }
     }
 }

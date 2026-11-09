@@ -9,7 +9,7 @@
 //! See ADR-0005 (plugin architecture) and ADR-0038 (entity template system).
 
 use bevy::prelude::*;
-use delta_v_types::{LoadedTemplate, world_def::OrbitalParameters};
+use delta_v_types::{LoadedTemplate, spatial::DVec3, world_def::OrbitalParameters};
 
 /// Event emitted when an entity should be spawned from a template.
 ///
@@ -33,7 +33,7 @@ pub struct SpawnEntity {
     pub template: LoadedTemplate,
 
     /// Spawn position in world coordinates (metres).
-    pub position: Vec3,
+    pub position: DVec3,
 
     /// Optional rotation (unit quaternion). Defaults to identity.
     pub rotation: Quat,
@@ -76,7 +76,7 @@ impl SpawnEntity {
     ///   template file path it was loaded from.
     /// * `position` - Spawn position in metres.
     #[allow(clippy::missing_const_for_fn)]
-    pub fn new(id: String, template: LoadedTemplate, position: Vec3) -> Self {
+    pub fn new(id: String, template: LoadedTemplate, position: DVec3) -> Self {
         Self {
             id,
             template,

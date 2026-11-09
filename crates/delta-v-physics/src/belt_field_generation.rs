@@ -30,6 +30,7 @@
 //! - Detail level filtering as a deterministic keep-test
 
 use bevy::prelude::*;
+use delta_v_types::spatial::DVec3;
 use delta_v_types::{
     AsteroidBeltTemplate, AsteroidFieldTemplate, CollisionShapeData, CollisionShapeType,
 };
@@ -41,8 +42,8 @@ use std::hash::{Hash, Hasher};
 pub struct GeneratedAsteroid {
     /// Stable unique ID for this asteroid (seed, belt/field ID, cell, body index).
     pub stable_id: u64,
-    /// World-space position at the current simulation time.
-    pub position: Vec3,
+    /// World-space position at the current simulation time (f64 per ADR-0062).
+    pub position: DVec3,
     /// World-space rotation.
     pub rotation: Quat,
     /// Radius in metres.
@@ -126,8 +127,8 @@ pub enum AsteroidDelta {
     Displaced {
         /// Stable ID of the displaced asteroid.
         stable_id: StableBodyId,
-        /// New position in world space.
-        position: Vec3,
+        /// New position in world space (f64 per ADR-0062).
+        position: DVec3,
         /// New velocity in world space.
         velocity: Vec3,
         /// Simulation time when displacement occurred.
@@ -137,8 +138,8 @@ pub enum AsteroidDelta {
     Added {
         /// Stable ID of the new asteroid.
         stable_id: StableBodyId,
-        /// Initial position in world space.
-        position: Vec3,
+        /// Initial position in world space (f64 per ADR-0062).
+        position: DVec3,
         /// Initial velocity in world space.
         velocity: Vec3,
         /// Radius in metres.
@@ -167,7 +168,7 @@ impl AsteroidDeltaStore {
     pub fn record_displaced(
         &mut self,
         stable_id: StableBodyId,
-        position: Vec3,
+        position: DVec3,
         velocity: Vec3,
         timestamp: f32,
     ) {
@@ -183,7 +184,7 @@ impl AsteroidDeltaStore {
     pub fn record_added(
         &mut self,
         stable_id: StableBodyId,
-        position: Vec3,
+        position: DVec3,
         velocity: Vec3,
         radius: f32,
         mesh_name: String,
@@ -239,8 +240,8 @@ pub struct CellParams {
     pub cell_index: (i64, i64, i64),
     /// Cell size in metres.
     pub cell_size: f32,
-    /// Cell center position in local coordinates.
-    pub cell_center: Vec3,
+    /// Cell center position in local coordinates (f64 per ADR-0062).
+    pub cell_center: DVec3,
     /// Belt template (for belt cells).
     pub belt_template: Option<AsteroidBeltTemplate>,
     /// Field template (for field cells).
@@ -289,12 +290,13 @@ pub fn compute_cell_size(mean_spacing: f32, target_asteroids_per_cell: u64) -> f
 
 /// Computes the 3D grid cell index for a position relative to an origin.
 #[allow(clippy::cast_possible_truncation)]
-pub fn cell_index(pos: Vec3, origin: Vec3, cell_size: f32) -> (i64, i64, i64) {
+pub fn cell_index(pos: DVec3, origin: DVec3, cell_size: f32) -> (i64, i64, i64) {
     let rel = pos - origin;
+    let cs = f64::from(cell_size);
     (
-        (rel.x / cell_size).floor() as i64,
-        (rel.y / cell_size).floor() as i64,
-        (rel.z / cell_size).floor() as i64,
+        (rel.x / cs).floor() as i64,
+        (rel.y / cs).floor() as i64,
+        (rel.z / cs).floor() as i64,
     )
 }
 
@@ -479,7 +481,7 @@ pub fn generate_cell(params: &CellParams) -> Vec<GeneratedAsteroid> {
         let y = ((pos_hash_y as f32 / u64::MAX as f32) - 0.5) * params.cell_size;
         let z = ((pos_hash_z as f32 / u64::MAX as f32) - 0.5) * params.cell_size;
 
-        let position = params.cell_center + Vec3::new(x, y, z);
+        let position = params.cell_center + DVec3::new(f64::from(x), f64::from(y), f64::from(z));
 
         // Mass from density and radius
         let mass = params.density * (4.0 / 3.0) * std::f32::consts::PI * radius * radius * radius;
@@ -626,9 +628,9 @@ pub fn separate_overlaps(asteroids: &mut [GeneratedAsteroid]) {
             let distance = delta.length();
             let min_distance = radius_i + radius_j;
 
-            if distance < min_distance && distance > f32::EPSILON {
+            if distance < f64::from(min_distance) && distance > 0.0 {
                 // Move both by half the overlap
-                let overlap = min_distance - distance;
+                let overlap = f64::from(min_distance) - distance;
                 let correction = delta.normalize() * (overlap * 0.5);
                 #[allow(clippy::indexing_slicing)]
                 {
@@ -638,12 +640,12 @@ pub fn separate_overlaps(asteroids: &mut [GeneratedAsteroid]) {
                 {
                     asteroids[j].position += correction;
                 }
-            } else if distance <= f32::EPSILON {
+            } else if distance <= 0.0 {
                 // Centers coincide - use direction from hash stream
                 #[allow(clippy::cast_possible_wrap)]
                 let hash = stable_hash_cell(0, "separation", i as i64, j as i64, 0, 0, "direction");
-                let dir = generate_rotation(hash) * Vec3::Z;
-                let correction = dir * (min_distance * 0.5);
+                let dir = DVec3::from(generate_rotation(hash) * Vec3::Z);
+                let correction = dir * (f64::from(min_distance) * 0.5);
                 #[allow(clippy::indexing_slicing)]
                 {
                     asteroids[i].position -= correction;
@@ -659,12 +661,12 @@ pub fn separate_overlaps(asteroids: &mut [GeneratedAsteroid]) {
 
 /// Propagates a displaced asteroid from its recorded timestamp to current time.
 pub fn propagate_displaced_asteroid(
-    position: Vec3,
+    position: DVec3,
     velocity: Vec3,
     timestamp: f32,
     current_time: f32,
     _orbital_params: &OrbitalParams,
-) -> (Vec3, Vec3) {
+) -> (DVec3, Vec3) {
     let dt = current_time - timestamp;
     if dt <= 0.0 {
         return (position, velocity);
@@ -672,7 +674,7 @@ pub fn propagate_displaced_asteroid(
 
     // For simplicity, use linear propagation for displaced asteroids
     // In a full implementation, this would use Keplerian propagation
-    let new_position = position + velocity * dt;
+    let new_position = position + DVec3::from(velocity * dt);
     (new_position, velocity)
 }
 

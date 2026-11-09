@@ -169,7 +169,7 @@ pub fn spawn_asteroid_belt(
         let belt_entity = commands
             .spawn((
                 Name::new(format!("AsteroidBelt: {entity_id}")),
-                Transform::from_translation(spawn.position)
+                Transform::from_translation(spawn.position.as_vec3())
                     .with_rotation(spawn.rotation)
                     .with_scale(spawn.scale),
                 AsteroidBelt {
@@ -277,7 +277,7 @@ pub fn spawn_asteroid_field(
         let field_entity = commands
             .spawn((
                 Name::new(format!("AsteroidField: {entity_id}")),
-                Transform::from_translation(spawn.position)
+                Transform::from_translation(spawn.position.as_vec3())
                     .with_rotation(spawn.rotation)
                     .with_scale(spawn.scale),
                 AsteroidField {

@@ -22,6 +22,7 @@
 //! exercise `compute_cell_size` and `cell_index` directly.
 
 use bevy::prelude::*;
+use delta_v_types::spatial::DVec3;
 use delta_v_types::{AsteroidBeltTemplate, AsteroidFieldTemplate};
 
 use crate::belt_field_streaming::{TARGET_ASTEROIDS_PER_CELL, cell_index, compute_cell_size};
@@ -47,36 +48,36 @@ fn test_compute_cell_size_scales_with_spacing() {
 /// Test: cell index at origin is (0, 0, 0).
 #[test]
 fn test_cell_index_at_origin() {
-    let origin = Vec3::ZERO;
+    let origin = DVec3::ZERO;
     let cell_size = 1000.0;
-    let idx = cell_index(Vec3::ZERO, origin, cell_size);
+    let idx = cell_index(DVec3::ZERO, origin, cell_size);
     assert_eq!(idx, (0, 0, 0), "position at origin maps to cell (0,0,0)");
 }
 
 /// Test: cell index for positive offset.
 #[test]
 fn test_cell_index_positive_offset() {
-    let origin = Vec3::ZERO;
+    let origin = DVec3::ZERO;
     let cell_size = 1000.0;
-    let idx = cell_index(Vec3::new(1500.0, 0.0, 0.0), origin, cell_size);
+    let idx = cell_index(DVec3::new(1500.0, 0.0, 0.0), origin, cell_size);
     assert_eq!(idx, (1, 0, 0), "position at 1500m maps to cell (1,0,0)");
 }
 
 /// Test: cell index for negative offset.
 #[test]
 fn test_cell_index_negative_offset() {
-    let origin = Vec3::ZERO;
+    let origin = DVec3::ZERO;
     let cell_size = 1000.0;
-    let idx = cell_index(Vec3::new(-1500.0, 0.0, 0.0), origin, cell_size);
+    let idx = cell_index(DVec3::new(-1500.0, 0.0, 0.0), origin, cell_size);
     assert_eq!(idx, (-2, 0, 0), "position at -1500m maps to cell (-2,0,0)");
 }
 
 /// Test: cell index is deterministic.
 #[test]
 fn test_cell_index_deterministic() {
-    let origin = Vec3::new(100.0, 200.0, 300.0);
+    let origin = DVec3::new(100.0, 200.0, 300.0);
     let cell_size = 500.0;
-    let pos = Vec3::new(1200.0, -800.0, 2500.0);
+    let pos = DVec3::new(1200.0, -800.0, 2500.0);
     let idx1 = cell_index(pos, origin, cell_size);
     let idx2 = cell_index(pos, origin, cell_size);
     assert_eq!(idx1, idx2, "cell_index must be deterministic");
@@ -98,7 +99,7 @@ fn test_generate_cell_deterministic() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size: 1000.0,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string()],
@@ -146,7 +147,7 @@ fn test_generate_cell_asteroids_within_cell() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string()],
@@ -177,17 +178,17 @@ fn test_generate_cell_asteroids_within_cell() {
     for asteroid in &asteroids {
         let rel = asteroid.position - params.cell_center;
         assert!(
-            rel.x.abs() <= half + 1.0,
+            rel.x.abs() <= f64::from(half + 1.0),
             "asteroid x={} outside cell bounds",
             rel.x
         );
         assert!(
-            rel.y.abs() <= half + 1.0,
+            rel.y.abs() <= f64::from(half + 1.0),
             "asteroid y={} outside cell bounds",
             rel.y
         );
         assert!(
-            rel.z.abs() <= half + 1.0,
+            rel.z.abs() <= f64::from(half + 1.0),
             "asteroid z={} outside cell bounds",
             rel.z
         );
@@ -204,7 +205,7 @@ fn test_different_cells_different_asteroids() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size: 1000.0,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string()],
@@ -231,7 +232,7 @@ fn test_different_cells_different_asteroids() {
 
     let mut params_neighbor = base.clone();
     params_neighbor.cell_index = (1, 0, 0);
-    params_neighbor.cell_center = Vec3::new(1000.0, 0.0, 0.0);
+    params_neighbor.cell_center = DVec3::new(1000.0, 0.0, 0.0);
 
     let asteroids_0 = crate::belt_field_generation::generate_cell(&base);
     let asteroids_1 = crate::belt_field_generation::generate_cell(&params_neighbor);
@@ -257,7 +258,7 @@ fn test_generate_field_cell_asteroids_within_cell() {
         cell_type: CellType::Field,
         cell_index: (0, 0, 0),
         cell_size,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: None,
         field_template: Some(AsteroidFieldTemplate {
             entity_type: "asteroid_field".to_string(),
@@ -288,17 +289,17 @@ fn test_generate_field_cell_asteroids_within_cell() {
     for asteroid in &asteroids {
         let rel = asteroid.position - params.cell_center;
         assert!(
-            rel.x.abs() <= half + 1.0,
+            rel.x.abs() <= f64::from(half + 1.0),
             "asteroid x={} outside cell bounds",
             rel.x
         );
         assert!(
-            rel.y.abs() <= half + 1.0,
+            rel.y.abs() <= f64::from(half + 1.0),
             "asteroid y={} outside cell bounds",
             rel.y
         );
         assert!(
-            rel.z.abs() <= half + 1.0,
+            rel.z.abs() <= f64::from(half + 1.0),
             "asteroid z={} outside cell bounds",
             rel.z
         );
@@ -316,7 +317,7 @@ fn test_cell_load_unload_distinct_cells() {
         cell_type: CellType::Belt,
         cell_index: (0, 0, 0),
         cell_size,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: Some(AsteroidBeltTemplate {
             entity_type: "asteroid_belt".to_string(),
             meshes: vec!["mesh_1".to_string()],
@@ -344,15 +345,15 @@ fn test_cell_load_unload_distinct_cells() {
     // Generate cells at different indices
     let mut params_0 = base_params.clone();
     params_0.cell_index = (0, 0, 0);
-    params_0.cell_center = Vec3::ZERO;
+    params_0.cell_center = DVec3::ZERO;
 
     let mut params_1 = base_params.clone();
     params_1.cell_index = (1, 0, 0);
-    params_1.cell_center = Vec3::new(cell_size, 0.0, 0.0);
+    params_1.cell_center = DVec3::new(f64::from(cell_size), 0.0, 0.0);
 
     let mut params_2 = base_params;
     params_2.cell_index = (0, 1, 0);
-    params_2.cell_center = Vec3::new(0.0, cell_size, 0.0);
+    params_2.cell_center = DVec3::new(0.0, f64::from(cell_size), 0.0);
 
     let asteroids_0 = crate::belt_field_generation::generate_cell(&params_0);
     let asteroids_1 = crate::belt_field_generation::generate_cell(&params_1);
@@ -379,19 +380,19 @@ fn test_cell_load_unload_distinct_cells() {
 
     for a in &asteroids_0 {
         assert!(
-            (a.position - center_0).length() < cell_size,
+            (a.position - center_0).length() < f64::from(cell_size),
             "asteroid in cell (0,0,0) should be near its center"
         );
     }
     for a in &asteroids_1 {
         assert!(
-            (a.position - center_1).length() < cell_size,
+            (a.position - center_1).length() < f64::from(cell_size),
             "asteroid in cell (1,0,0) should be near its center"
         );
     }
     for a in &asteroids_2 {
         assert!(
-            (a.position - center_2).length() < cell_size,
+            (a.position - center_2).length() < f64::from(cell_size),
             "asteroid in cell (0,1,0) should be near its center"
         );
     }
@@ -414,7 +415,7 @@ fn test_large_field_cell_count_reasonable() {
         cell_type: CellType::Field,
         cell_index: (0, 0, 0),
         cell_size,
-        cell_center: Vec3::ZERO,
+        cell_center: DVec3::ZERO,
         belt_template: None,
         field_template: Some(AsteroidFieldTemplate {
             entity_type: "asteroid_field".to_string(),

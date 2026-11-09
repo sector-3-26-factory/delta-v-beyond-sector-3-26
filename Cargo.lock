@@ -3720,6 +3720,8 @@ name = "delta-v-types"
 version = "0.0.1"
 dependencies = [
  "bevy 0.19.1",
+ "bevy_math 0.19.1",
+ "glam 0.33.12",
  "leafwing-input-manager",
  "serde",
  "serde_json",

@@ -3,9 +3,24 @@
 //! Spatial types for 3D geometry and bounding volumes.
 
 pub use bevy::prelude::{Quat, Vec3};
+pub use bevy_math::DVec3;
 use serde::Deserialize;
 
 use crate::physics::PhysicalQuantityJson;
+
+/// Cast an f64 physical-quantity result to f32 at the presentation boundary.
+///
+/// Per ADR-0062, world position data is f64 (`DVec3`) and is cast to f32
+/// ONLY where it meets Bevy's `Transform.translation`. All `to_*()` methods
+/// on [`PhysicalQuantityJson`] now return `f64`; this helper is the single,
+/// documented place that performs the intentional truncation, so the
+/// `cast_possible_truncation` lint is silenced at one narrow site rather
+/// than scattered across every `From<...Json>` impl.
+#[allow(clippy::cast_possible_truncation)]
+#[must_use]
+pub const fn to_f32(value: f64) -> f32 {
+    value as f32
+}
 
 /// A 3-component position in metres, deserialized from JSON.
 ///
@@ -23,6 +38,34 @@ pub struct Vec3Json {
 
 impl From<Vec3Json> for Vec3 {
     fn from(v: Vec3Json) -> Self {
+        Self::new(
+            to_f32(v.x.to_meters()),
+            to_f32(v.y.to_meters()),
+            to_f32(v.z.to_meters()),
+        )
+    }
+}
+
+/// A 3-component position in metres with f64 precision, deserialized from JSON.
+///
+/// Mirrors [`Vec3Json`] but carries f64 precision through the JSON load
+/// pipeline (per ADR-0062). Used for all world-absolute position data:
+/// entity spawn positions, cell centers, generated asteroid positions.
+///
+/// JSON format: `{"x": {"value": N, "unit": "m"}, "y": {"value": N, "unit": "m"}, "z": {"value": N, "unit": "m"}}`
+/// Per ADR-0008, all physical quantities use value+unit format.
+#[derive(Debug, Deserialize, Clone)]
+pub struct DVec3Json {
+    /// X component in metres.
+    pub x: PhysicalQuantityJson,
+    /// Y component in metres.
+    pub y: PhysicalQuantityJson,
+    /// Z component in metres.
+    pub z: PhysicalQuantityJson,
+}
+
+impl From<DVec3Json> for DVec3 {
+    fn from(v: DVec3Json) -> Self {
         Self::new(v.x.to_meters(), v.y.to_meters(), v.z.to_meters())
     }
 }

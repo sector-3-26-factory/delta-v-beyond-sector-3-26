@@ -11,8 +11,9 @@
 use serde::Deserialize;
 
 use crate::{
-    AiTask, AiTaskJson, EntityTemplate, physics::PhysicalQuantityJson, spatial::Quat,
-    spatial::QuatJson, spatial::Vec3, spatial::Vec3Json,
+    AiTask, AiTaskJson, EntityTemplate, physics::PhysicalQuantityJson, spatial::DVec3,
+    spatial::DVec3Json, spatial::Quat, spatial::QuatJson, spatial::Vec3, spatial::Vec3Json,
+    spatial::to_f32,
 };
 
 /// Top-level world definition loaded from `*.world.json` (JSON deserialization type).
@@ -51,7 +52,7 @@ pub struct EntitySpawnJson {
     /// Required; missing `id` is a hard error (ADR-0013).
     pub id: String,
     /// Spawn position in world coordinates (metres).
-    pub position: Vec3Json,
+    pub position: DVec3Json,
     /// Rotation as a unit quaternion (x, y, z, w).
     /// Filled by schema defaults if not provided; never absent after loading.
     pub rotation: QuatJson,
@@ -187,7 +188,7 @@ pub struct EntitySpawn {
     /// Used to reference the entity throughout the game (UI panels, save/load, networking, etc.).
     pub id: String,
     /// Spawn position in world coordinates (metres).
-    pub position: Vec3,
+    pub position: DVec3,
     /// Rotation as a unit quaternion (x, y, z, w).
     pub rotation: Quat,
     /// Scale factor (x, y, z).
@@ -310,30 +311,30 @@ impl From<EntitySpawnJson> for EntitySpawn {
             scale: json.scale.into(),
             player_controlled: json.player_controlled,
             ai_task: json.ai_task.map(Into::into),
-            mass: json.mass.map(|m| m.to_kilograms()),
+            mass: json.mass.map(|m| to_f32(m.to_kilograms())),
             template: None, // Populated by loader
             orbital_parameters: json.orbital_parameters.map(|op| OrbitalParameters {
                 orbital_parent: op.orbital_parent.unwrap_or_default(),
-                orbital_distance: op.orbital_distance.map_or(0.0, |d| d.to_meters()),
-                orbital_period: op.orbital_period.map_or(0.0, |p| p.to_seconds()),
+                orbital_distance: op.orbital_distance.map_or(0.0, |d| to_f32(d.to_meters())),
+                orbital_period: op.orbital_period.map_or(0.0, |p| to_f32(p.to_seconds())),
                 orbital_eccentricity: op.orbital_eccentricity,
-                orbital_inclination: op.orbital_inclination.to_radians(),
-                initial_orbital_angle: op.initial_orbital_angle.to_radians(),
-                rotation_period: op.rotation_period.map(|p| p.to_seconds()),
-                axial_tilt: op.axial_tilt.to_radians(),
+                orbital_inclination: to_f32(op.orbital_inclination.to_radians()),
+                initial_orbital_angle: to_f32(op.initial_orbital_angle.to_radians()),
+                rotation_period: op.rotation_period.map(|p| to_f32(p.to_seconds())),
+                axial_tilt: to_f32(op.axial_tilt.to_radians()),
             }),
             asteroid_belt_parameters: json.asteroid_belt_parameters.map(|bp| {
                 AsteroidBeltParameters {
-                    radial_extent: bp.radial_extent.to_meters(),
-                    thickness: bp.thickness.to_meters(),
-                    mean_spacing: bp.mean_spacing.to_meters(),
+                    radial_extent: to_f32(bp.radial_extent.to_meters()),
+                    thickness: to_f32(bp.thickness.to_meters()),
+                    mean_spacing: to_f32(bp.mean_spacing.to_meters()),
                     excluded_radii: bp
                         .excluded_radii
                         .unwrap_or_default()
                         .into_iter()
                         .map(|er| ExcludedRadius {
-                            orbital_distance: er.orbital_distance.to_meters(),
-                            gap_radius: er.gap_radius.to_meters(),
+                            orbital_distance: to_f32(er.orbital_distance.to_meters()),
+                            gap_radius: to_f32(er.gap_radius.to_meters()),
                         })
                         .collect(),
                     seed: bp.seed,
@@ -341,28 +342,28 @@ impl From<EntitySpawnJson> for EntitySpawn {
                         .size_distribution
                         .into_iter()
                         .map(|se| SizeDistributionEntry {
-                            radius: se.radius.to_meters(),
+                            radius: to_f32(se.radius.to_meters()),
                             weight: se.weight,
                         })
                         .collect(),
-                    density: bp.density.to_kilograms_per_cubic_meter(),
+                    density: to_f32(bp.density.to_kilograms_per_cubic_meter()),
                 }
             }),
             asteroid_field_parameters: json.asteroid_field_parameters.map(|fp| {
                 AsteroidFieldParameters {
-                    extent: fp.extent.to_meters(),
+                    extent: to_f32(fp.extent.to_meters()),
                     shape: fp.shape,
-                    mean_spacing: fp.mean_spacing.to_meters(),
+                    mean_spacing: to_f32(fp.mean_spacing.to_meters()),
                     seed: fp.seed,
                     size_distribution: fp
                         .size_distribution
                         .into_iter()
                         .map(|se| SizeDistributionEntry {
-                            radius: se.radius.to_meters(),
+                            radius: to_f32(se.radius.to_meters()),
                             weight: se.weight,
                         })
                         .collect(),
-                    density: fp.density.to_kilograms_per_cubic_meter(),
+                    density: to_f32(fp.density.to_kilograms_per_cubic_meter()),
                 }
             }),
         }

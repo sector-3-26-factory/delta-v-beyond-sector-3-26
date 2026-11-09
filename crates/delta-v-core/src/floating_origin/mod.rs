@@ -25,6 +25,7 @@
 //! See [`docs/adr/0007-floating-origin.md`](docs/adr/0007-floating-origin.md).
 
 use bevy::prelude::*;
+use delta_v_types::spatial::DVec3;
 
 /// The current offset of the floating origin from the world's absolute origin.
 ///
@@ -39,25 +40,25 @@ use bevy::prelude::*;
 pub struct FloatingOrigin {
     /// Current offset from absolute world origin (in metres).
     /// Added to all entity positions to get absolute coordinates.
-    pub offset: Vec3,
+    pub offset: DVec3,
 }
 
 impl FloatingOrigin {
     /// Creates a new floating origin at the given offset.
     #[must_use]
-    pub const fn new(offset: Vec3) -> Self {
+    pub const fn new(offset: DVec3) -> Self {
         Self { offset }
     }
 
     /// Returns the absolute position given a local position.
     #[inline]
-    pub fn to_absolute(&self, local_pos: Vec3) -> Vec3 {
+    pub fn to_absolute(&self, local_pos: DVec3) -> DVec3 {
         local_pos + self.offset
     }
 
     /// Returns the local position given an absolute position.
     #[inline]
-    pub fn to_local(&self, absolute_pos: Vec3) -> Vec3 {
+    pub fn to_local(&self, absolute_pos: DVec3) -> DVec3 {
         absolute_pos - self.offset
     }
 }

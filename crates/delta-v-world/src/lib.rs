@@ -232,11 +232,7 @@ fn load_world_system(
         );
         let shape = CollisionShape(shape_data);
 
-        let pos = Vec3::new(
-            entity_spawn.position.x,
-            entity_spawn.position.y,
-            entity_spawn.position.z,
-        );
+        let pos = entity_spawn.position.as_vec3();
         let rot = entity_spawn.rotation;
 
         // Check against every already-loaded solid entity.
@@ -281,11 +277,7 @@ fn build_spawn_event(
     entity_spawn: &EntitySpawn,
     loaded_template: delta_v_types::LoadedTemplate,
 ) -> SpawnEntity {
-    let pos = Vec3::new(
-        entity_spawn.position.x,
-        entity_spawn.position.y,
-        entity_spawn.position.z,
-    );
+    let pos = entity_spawn.position;
     let rot = Quat::from_xyzw(
         entity_spawn.rotation.x,
         entity_spawn.rotation.y,

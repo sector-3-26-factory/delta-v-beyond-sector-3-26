@@ -25,9 +25,9 @@
 //! See ADR-0009 (Newtonian physics with gravity) for the physics model.
 //! See ADR-0044 for the prohibition on visual data in Rust code.
 
-use std::ops::Deref;
-
 use bevy::prelude::*;
+use delta_v_types::spatial::{DVec3, to_f32};
+use std::ops::Deref;
 
 pub use delta_v_types::{CollisionLayers, CollisionShapeData, CollisionShapeType};
 
@@ -89,30 +89,36 @@ impl CollisionShape {
 /// - **`ConvexHull`**: Returns center distance (placeholder, will be updated when convex hulls are implemented)
 #[must_use]
 pub fn distance_to_surface(point: Vec3, entity_pos: Vec3, shape: &CollisionShape) -> f32 {
-    let center_distance = (point - entity_pos).length();
+    // Per ADR-0062: compute in f64, cast result back to f32 at the boundary.
+    let point_f64 = DVec3::from(point);
+    let entity_pos_f64 = DVec3::from(entity_pos);
+    let center_distance = (point_f64 - entity_pos_f64).length();
 
     match &shape.shape_type {
         CollisionShapeType::Sphere { radius } => {
             // For spheres, subtract the radius from center distance
-            (center_distance - radius).max(0.0)
+            to_f32(center_distance - f64::from(*radius)).max(0.0)
         }
         CollisionShapeType::Box { half_extents } => {
             // For boxes, find the closest point on the box surface
             // The box is centered at entity_pos with the given half_extents
             // We need to account for the shape's offset
-            let box_center = entity_pos + shape.offset;
+            let box_center = entity_pos_f64 + DVec3::from(shape.offset);
 
             // Get the closest point on the box to the player
             // This is the point on the box that is closest to the player position
-            let closest = point.clamp(box_center - *half_extents, box_center + *half_extents);
+            let closest = point_f64.clamp(
+                box_center - DVec3::from(*half_extents),
+                box_center + DVec3::from(*half_extents),
+            );
 
             // Distance from player to closest point on box
-            (point - closest).length()
+            to_f32((point_f64 - closest).length())
         }
         CollisionShapeType::ConvexHull => {
             // Placeholder for future convex hull support
             // When implemented, this will find the closest point on the hull
-            center_distance
+            to_f32(center_distance)
         }
     }
 }
