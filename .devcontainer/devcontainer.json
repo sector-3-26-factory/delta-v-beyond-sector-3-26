@@ -15,19 +15,30 @@
         // PulseAudio socket for audio playback in the container.
         // Mounts the host's PulseAudio socket to a fixed path in the container.
         // The Dockerfile creates /etc/asound.conf to route ALSA to PulseAudio.
-        "PULSE_SERVER": "unix:/pulse-native"
+        "PULSE_SERVER": "unix:/pulse-native",
+        // Default: use discrete NVIDIA GPU via Vulkan/PRIME offload;
+        // override per command (e.g. VK_ICD_FILENAMES="" or another ICD)
+        // to test against AMD/Mesa drivers from mesa-vulkan-drivers.
+        "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/nvidia_icd.json",
+        "NVIDIA_DRIVER_CAPABILITIES": "all",
+        "__NV_PRIME_RENDER_OFFLOAD": "1",
+        "__GLX_VENDOR_LIBRARY_NAME": "nvidia"
     },
     "mounts": [
         // We only need the X11 sockets. No .Xauthority mount needed when using 'xhost +local:'
         "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind,consistency=cached",
         // PulseAudio socket for audio playback.
-        // Mount the host's PulseAudio native socket to a fixed path in the container.
+        // Mounts the host's PulseAudio native socket to a fixed path in the container.
         // The path /run/user/1000/pulse/native is the default location for PulseAudio's
         // native Unix socket. If your user has a different UID, adjust this value.
-        "source=/run/user/1000/pulse/native,target=/pulse-native,type=bind,consistency=cached"
+        "source=/run/user/1000/pulse/native,target=/pulse-native,type=bind,consistency=cached",
+        // NVIDIA Vulkan ICD JSON from host (not injected automatically by container toolkit).
+        "source=/usr/share/vulkan/icd.d/nvidia_icd.json,target=/usr/share/vulkan/icd.d/nvidia_icd.json,type=bind,consistency=cached"
     ],
     "runArgs": [
-        // GPU passthrough (DRI render node).
+        // Request all GPUs via Docker / NVIDIA Container Toolkit.
+        "--gpus=all",
+        // GPU passthrough (DRI render nodes - both AMD integrated and NVIDIA discrete).
         "--device=/dev/dri",
         // Group memberships needed to open the DRI devices.
         "--group-add=video",
@@ -59,5 +70,5 @@
     },
     "remoteUser": "vscode",
     "postCreateCommand": "rustc --version && cargo --version && (vulkaninfo --summary || true)",
-    "postStartCommand": "echo 'Checking audio setup...' && (test -S /pulse-native && echo 'PulseAudio socket found at /pulse-native' || echo 'WARNING: PulseAudio socket not found. Check: 1) PulseAudio is running on host, 2) module-native-protocol-unix is loaded, 3) Socket path is correct. Find your socket with: ls -la /run/user/$(id -u)/pulse/native 2>/dev/null || ls -la ~/.config/pulse/native 2>/dev/null || echo \"No PulseAudio socket found on host\")')"
+    "postStartCommand": "if [ -f /workspaces/delta-v/scripts/cargo-wrapper.sh ]; then mkdir -p /home/vscode/.local/bin && ln -sfn /workspaces/delta-v/scripts/cargo-wrapper.sh /home/vscode/.local/bin/cargo || echo 'HINWEIS: Symlink /home/vscode/.local/bin/cargo konnte nicht gesetzt werden. Bitte manuell ausführen: ln -sfn /workspaces/delta-v/scripts/cargo-wrapper.sh /home/vscode/.local/bin/cargo'; else echo 'HINWEIS: /workspaces/delta-v/scripts/cargo-wrapper.sh nicht gefunden. Symlink nachholen mit: ln -sfn /workspaces/delta-v/scripts/cargo-wrapper.sh /home/vscode/.local/bin/cargo'; fi && echo 'Checking audio setup...' && (test -S /pulse-native && echo 'PulseAudio socket found at /pulse-native' || echo 'WARNING: PulseAudio socket not found. Check: 1) PulseAudio is running on host, 2) module-native-protocol-unix is loaded, 3) Socket path is correct. Find your socket with: ls -la /run/user/$(id -u)/pulse/native 2>/dev/null || ls -la ~/.config/pulse/native 2>/dev/null || echo \"No PulseAudio socket found on host\"')"
 }

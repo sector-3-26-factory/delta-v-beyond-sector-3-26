@@ -283,16 +283,26 @@ pub fn integrate_position_system(
     mut bodies: Query<
         '_,
         '_,
-        (&RigidBody, &mut Transform),
+        (Entity, &RigidBody, &mut Transform, Option<&ChildOf>),
         (Without<Sun>, Without<Planet>, Without<Moon>),
     >,
 ) {
     let delta_time = time.delta().as_secs_f32();
 
-    for (body, mut transform) in &mut bodies {
+    for (entity, body, mut transform, child_of) in &mut bodies {
         // Linear integration: p += v * dt (f64 arithmetic per ADR-0062)
+        let old_pos = transform.translation;
         let pos = DVec3::from(transform.translation) + DVec3::from(body.velocity * delta_time);
         transform.translation = pos.as_vec3();
+        tracing::debug!(
+            "[DEBUG-INTEGRATE_POS] entity={:?} child_of={:?} old_pos={:?} vel={:?} dt={:.6} new_pos={:?}",
+            entity,
+            child_of.map(bevy::prelude::ChildOf::parent),
+            old_pos,
+            body.velocity,
+            delta_time,
+            pos.as_vec3(),
+        );
 
         // Angular integration: rotate by omega * dt (using axis-angle representation)
         let rotation_angle = body.angular_velocity.length() * delta_time;

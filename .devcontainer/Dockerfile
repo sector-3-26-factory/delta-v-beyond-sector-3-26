@@ -2,8 +2,8 @@
 #
 # Provides a reproducible Linux build environment with all system libraries
 # Bevy needs (audio, input, windowing, Vulkan). The Rust toolchain version
-# is pinned by `rust-toolchain.toml` at the repository root; rustup will
-# install it on first use inside the container.
+# is managed dynamically via `rust-toolchain.toml` at the repository root so
+# Rust or Bevy updates do not require rebuilding the container image.
 
 FROM mcr.microsoft.com/devcontainers/rust:1-bookworm
 
@@ -13,13 +13,12 @@ ARG DEBIAN_FRONTEND=noninteractive
 #
 # Build-time (-dev packages provide headers + .so symlinks):
 #  - libasound2-dev        : ALSA, audio
-#  - libasound2-plugins    : ALSA-PulseAudio bridge modules (libasound_module_pcm_pulse.so)
-#  - libpulse-dev          : PulseAudio client library (for ALSA-PulseAudio bridge)
+#  - libasound2-plugins    : ALSA-PulseAudio bridge modules
+#  - libpulse-dev          : PulseAudio client library
 #  - libudev-dev           : gamepad / input hotplug
 #  - libwayland-dev        : Wayland windowing
 #  - libxkbcommon-dev      : keyboard handling (Wayland + X11) core
-#  - libxkbcommon-x11-dev  : X11 backend for xkbcommon -- winit dlopens
-#                            libxkbcommon-x11.so at runtime
+#  - libxkbcommon-x11-dev  : X11 backend for xkbcommon
 #  - libx11-dev, libxi-dev,
 #    libxcursor-dev,
 #    libxrandr-dev,
@@ -32,8 +31,12 @@ ARG DEBIAN_FRONTEND=noninteractive
 #
 # Runtime / drivers:
 #  - libpulse0             : PulseAudio client library (runtime)
-#  - mesa-vulkan-drivers   : Vulkan ICD for HW/software rendering
+#  - libvulkan1            : Vulkan loader runtime
+#  - mesa-vulkan-drivers   : Vulkan ICD for AMD/Intel HW + software rendering (llvmpipe/lavapipe)
+#  - libgl1, libglx-mesa0,
+#    libegl1               : OpenGL / GLX / EGL runtime libraries
 #  - vulkan-tools          : `vulkaninfo` for debugging
+#  (NVIDIA runtime libraries are bind-mounted from the host via devcontainer.json.)
 #
 # Testing:
 #  - xvfb                  : Virtual framebuffer for headless testing
@@ -64,7 +67,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxcb-shape0-dev \
         libxcb-xfixes0-dev \
         libvulkan-dev \
+        libvulkan1 \
         mesa-vulkan-drivers \
+        libgl1 \
+        libglx-mesa0 \
+        libegl1 \
         vulkan-tools \
         ca-certificates \
         python3-pip \
@@ -79,24 +86,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN echo 'pcm.!default { type pulse }' > /etc/asound.conf && \
     echo 'ctl.!default { type pulse }' >> /etc/asound.conf
 
-# Wrapper so `cargo test` automatically runs under xvfb-run with the
-# software Vulkan driver. Integration tests use Bevy's WinitPlugin and
-# need a virtual display + the LVP ICD to present headlessly.
-#
-# /home/vscode/.local/bin is on PATH and comes before /usr/local/cargo/bin.
-# Must run as root (before USER vscode) to write to /home/vscode/.local/bin.
+# Prepare /home/vscode/.local/bin on PATH and ensure vscode owns Rust dirs.
+# The cargo symlink to /workspaces/delta-v/scripts/cargo-wrapper.sh is set
+# after container start once the workspace is mounted.
 RUN mkdir -p /home/vscode/.local/bin && \
-    cat > /home/vscode/.local/bin/cargo <<'WRAPPER'
-#!/bin/sh
-if [ "$1" = "test" ]; then
-  export VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"
-  export XDG_RUNTIME_DIR="/tmp/xvfb-run-1000"
-  exec xvfb-run -a /usr/local/cargo/bin/cargo "$@"
-fi
-exec /usr/local/cargo/bin/cargo "$@"
-WRAPPER
-RUN chmod +x /home/vscode/.local/bin/cargo && \
-    chown -R vscode:vscode /home/vscode/.local
+    chown -R vscode:vscode /home/vscode/.local /usr/local/rustup /usr/local/cargo
 
 # Pre-install useful cargo subcommands for the workflow.
 # (Kept minimal; add more on demand to keep image size reasonable.)

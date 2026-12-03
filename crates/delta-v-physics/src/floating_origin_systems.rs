@@ -134,6 +134,13 @@ pub fn check_and_recenter_origin_system(
     for (entity, old_pos, rotation, scale) in entity_data {
         let new_pos = old_pos - DVec3::from(translation);
         tracing::debug!(
+            "[DEBUG-RECENTER] entity={:?} old_pos={:?} new_pos={:?} translation={:?}",
+            entity,
+            old_pos,
+            new_pos,
+            translation
+        );
+        tracing::debug!(
             "[floating_origin] recenter entity={:?} old_pos={:?} new_pos={:?} translation={:?}",
             entity,
             old_pos,

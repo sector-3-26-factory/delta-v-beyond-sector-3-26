@@ -88,6 +88,16 @@ pub struct ParentEntityId(pub String);
 #[derive(Component, Clone, Debug)]
 pub struct ParentEntityType(pub String);
 
+/// f64 local offset of a streamed asteroid from its parent cell.
+///
+/// Per ADR-0062 (f64 world positions, f32 presentation), the asteroid's
+/// offset from its cell is stored in f64 so that sub-ULP offsets are never
+/// lost when Bevy recomputes the child's local transform in f32. The cell
+/// sits at ~4e11 m where f32 ULP is ~47 km, but asteroid offsets are only
+/// ~1-30 km, so an f32 `abs - parent` computation collapses them to zero.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct LocalOffset(pub DVec3);
+
 /// Resource tracking which cells are currently loaded.
 // allow-default: Bevy Resource trait bound requires Default for init_resource
 #[derive(Debug, Default, Resource)]
@@ -764,6 +774,7 @@ fn spawn_generated_asteroid(
         WorldEntityId(entity_id),
         ParentEntityId(parent_name.to_string()),
         ParentEntityType(parent_type.to_string()),
+        LocalOffset(relative_position),
         LazyLoadMesh {
             min_screen_radius_px: crate::celestial::ALWAYS_VISIBLE_SCREEN_RADIUS_PX,
             loaded: false,
@@ -795,6 +806,34 @@ fn spawn_generated_asteroid(
 /// Plugin for belt and field streaming.
 pub struct BeltFieldStreamingPlugin;
 
+/// Re-asserts each streamed asteroid's local transform from its f64 [`LocalOffset`].
+///
+/// Per ADR-0062 (f64 world positions, f32 presentation), the asteroid's offset
+/// from its parent cell is stored in f64 and written into the f32 `Transform`
+/// every frame. Without this, Bevy's transform propagation recomputes the
+/// child's local transform as `global - parent` in f32, and at cell distances
+/// of ~4e11 m the f32 ULP (~47 km) is larger than the asteroid offsets
+/// (~1-30 km), so the X and Z components collapse to zero.
+///
+/// Runs in `Update` so it re-asserts after every transform-propagation pass.
+#[allow(clippy::needless_pass_by_value)] // Query parameters are passed by value per Bevy API requirements
+pub fn reassert_asteroid_local_offsets(
+    mut asteroids: Query<'_, '_, (Entity, &mut Transform, &LocalOffset), With<Navigable>>,
+) {
+    for (entity, mut transform, offset) in asteroids.iter_mut() {
+        let expected = offset.0.as_vec3();
+        if transform.translation != expected {
+            tracing::debug!(
+                "[ASTEROID-OFFSET] entity={:?} was {:?}, re-asserting to {:?}",
+                entity,
+                transform.translation,
+                expected,
+            );
+            transform.translation = expected;
+        }
+    }
+}
+
 impl Plugin for BeltFieldStreamingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LoadedCells>()
@@ -802,6 +841,10 @@ impl Plugin for BeltFieldStreamingPlugin {
             .add_systems(
                 FixedUpdate,
                 cell_streaming_system.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                reassert_asteroid_local_offsets.run_if(in_state(AppState::InGame)),
             );
     }
 }

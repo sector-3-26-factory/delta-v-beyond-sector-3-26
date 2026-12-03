@@ -21,7 +21,7 @@ nerds don't need to take a look :o)
   accessibility.
 - Modern, modular ECS architecture (Bevy).
 - Cross-platform (Linux first, Windows/macOS later).
-- Multiplayer as a first-class concern (target for a later milestone).
+- Multiplayer as a first-party concern (target for a later milestone).
 
 ## Non-goals (for now)
 
@@ -68,6 +68,26 @@ dependencies for your platform. See the
 cargo run --bin delta-v
 ```
 
+### Running with a specific GPU
+
+The repository provides scripts in [`scripts/`](scripts/) to run the game
+with a specific GPU:
+
+- `scripts/run-with-amd.sh` — Use the integrated AMD GPU (mesa/radeon driver)
+- `scripts/run-with-nvidia.sh` — Use the discrete NVIDIA GPU
+
+Both scripts accept an optional world name argument:
+
+```bash
+./scripts/run-with-amd.sh          # AMD GPU, default world
+./scripts/run-with-nvidia.sh       # NVIDIA GPU, default world
+./scripts/run-with-amd.sh inspect  # AMD GPU, "inspect" world
+```
+
+The NVIDIA script requires the NVIDIA container toolkit on the host and the
+devcontainer to be rebuilt with `"gpus": "all"` (already configured in
+`.devcontainer/devcontainer.json`).
+
 ## Repository layout
 
 ```
@@ -79,6 +99,7 @@ crates/          Workspace members (binary + 11 library crates)
 docs/            Architecture Decision Records, design notes, roadmap
 denied.toml      cargo-deny configuration (ADR-0028, ADR-0029)
 AGENTS.md        Rules for AI agents working on this project
+scripts/         Helper scripts (GPU switching, cargo wrapper)
 ```
 
 See [`docs/architecture.md`](docs/architecture.md) for an overview of the crate structure.
